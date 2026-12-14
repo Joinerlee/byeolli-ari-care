@@ -11,10 +11,13 @@ import {
 import type {
   AppDataBundle,
   AppSettings,
+  AppetiteLevel,
   CatId,
   CatProfile,
   CheckupFile,
   DentalPhoto,
+  FoodCategory,
+  FoodItem,
   HealthCheckup,
   Medication,
   MedicationLog,
@@ -73,7 +76,6 @@ export default function App() {
       const data = await store.loadAllData();
       setBundle(data);
 
-      // Check remembered PIN unlock on this phone
       try {
         const savedPin = localStorage.getItem(PIN_UNLOCK_STORAGE_KEY);
         if (savedPin && savedPin === data.settings.family_pin) {
@@ -83,7 +85,6 @@ export default function App() {
         // ignore
       }
 
-      // Check ?mode=emergency URL query for direct emergency card access
       const params = new URLSearchParams(window.location.search);
       if (
         params.get('mode') === 'emergency' &&
@@ -155,7 +156,6 @@ export default function App() {
     );
   }
 
-  // PIN Lock Gate (with optional direct Emergency Vet Card)
   if (!unlocked) {
     return (
       <>
@@ -169,6 +169,8 @@ export default function App() {
           <EmergencyPassportModal
             cats={bundle.cats}
             initialCatId={activeCatId}
+            foodItems={bundle.foodItems}
+            mealLogs={bundle.mealLogs}
             medications={bundle.medications}
             medicationLogs={bundle.medicationLogs}
             checkups={bundle.checkups}
@@ -183,7 +185,7 @@ export default function App() {
     bundle.cats.find((c) => c.id === activeCatId) || bundle.cats[0];
   const today = getTodayKST();
 
-  // Action handlers
+  // Water handlers
   const handleAddWater = async (note = '') => {
     const created = await store.addWaterLog(activeCat.id, today, note);
     setBundle((prev) =>
@@ -201,6 +203,61 @@ export default function App() {
     );
   };
 
+  // Food & Meal handlers
+  const handleAddMeal = async (input: {
+    food_name: string;
+    category: FoodCategory;
+    amount_label: string;
+    appetite: AppetiteLevel;
+    note?: string;
+  }) => {
+    const created = await store.addMealLog({
+      ...input,
+      cat_id: activeCat.id,
+      log_date: today,
+    });
+    setBundle((prev) =>
+      prev ? { ...prev, mealLogs: [created, ...prev.mealLogs] } : prev
+    );
+    showToast(`🍽️ ${input.food_name} (${input.amount_label}) 기록했어요!`);
+  };
+
+  const handleDeleteMeal = async (id: string) => {
+    await store.deleteMealLog(id);
+    setBundle((prev) =>
+      prev
+        ? { ...prev, mealLogs: prev.mealLogs.filter((m) => m.id !== id) }
+        : prev
+    );
+  };
+
+  const handleSaveFoodItem = async (
+    food: Omit<FoodItem, 'id'> & { id?: string }
+  ) => {
+    const saved = await store.saveFoodItem(food);
+    setBundle((prev) => {
+      if (!prev) return prev;
+      const exists = prev.foodItems.some((f) => f.id === saved.id);
+      return {
+        ...prev,
+        foodItems: exists
+          ? prev.foodItems.map((f) => (f.id === saved.id ? saved : f))
+          : [...prev.foodItems, saved],
+      };
+    });
+    showToast(`🍽️ '${saved.name}' 메뉴에 등록했어요!`);
+  };
+
+  const handleDeleteFoodItem = async (id: string) => {
+    await store.deleteFoodItem(id);
+    setBundle((prev) =>
+      prev
+        ? { ...prev, foodItems: prev.foodItems.filter((f) => f.id !== id) }
+        : prev
+    );
+  };
+
+  // Medication handlers
   const handleToggleMed = async (med: Medication, existing?: MedicationLog) => {
     const result = await store.toggleMedicationLog(
       activeCat.id,
@@ -225,22 +282,32 @@ export default function App() {
     }
   };
 
-  const handleAddMed = async (med: Omit<Medication, 'id'>) => {
-    const saved = await store.saveMedication(med);
-    setBundle((prev) =>
-      prev ? { ...prev, medications: [...prev.medications, saved] } : prev
-    );
-    showToast(`💊 '${saved.name}' 추가되었어요`);
+  const handleSaveMed = async (
+    med: Omit<Medication, 'id'> & { id?: string },
+    photoFile?: File | null
+  ) => {
+    const saved = await store.saveMedication(med, photoFile);
+    setBundle((prev) => {
+      if (!prev) return prev;
+      const exists = prev.medications.some((m) => m.id === saved.id);
+      return {
+        ...prev,
+        medications: exists
+          ? prev.medications.map((m) => (m.id === saved.id ? saved : m))
+          : [...prev.medications, saved],
+      };
+    });
+    showToast(`💊 '${saved.name}' 약 정보가 저장되었어요!`);
   };
 
-  const handleDeleteMed = async (id: string) => {
-    await store.deleteMedication(id);
+  const handleDeleteMed = async (med: Medication) => {
+    await store.deleteMedication(med);
     setBundle((prev) =>
       prev
         ? {
             ...prev,
-            medications: prev.medications.filter((m) => m.id !== id),
-            medicationLogs: prev.medicationLogs.filter((l) => l.medication_id !== id),
+            medications: prev.medications.filter((m) => m.id !== med.id),
+            medicationLogs: prev.medicationLogs.filter((l) => l.medication_id !== med.id),
           }
         : prev
     );
@@ -266,7 +333,7 @@ export default function App() {
   ) => {
     await store.createOrUpdateCheckup(data, newFiles);
     await refreshData(true);
-    showToast('🩺 건강검진 기록이 저장되었어요!');
+    showToast('🩺 건강검진 기록과 PDF 파일이 저장되었어요!');
   };
 
   const handleAddCheckupFiles = async (checkupId: string, files: File[]) => {
@@ -280,7 +347,7 @@ export default function App() {
         ),
       };
     });
-    showToast(`📎 검진 파일 ${added.length}건이 저장되었어요!`);
+    showToast(`📄 검진 파일 ${added.length}건이 저장되었어요!`);
   };
 
   const handleDeleteCheckup = async (checkup: HealthCheckup) => {
@@ -473,13 +540,19 @@ export default function App() {
           <TodayTab
             cat={activeCat}
             waterLogs={bundle.waterLogs}
+            foodItems={bundle.foodItems}
+            mealLogs={bundle.mealLogs}
             medications={bundle.medications}
             medicationLogs={bundle.medicationLogs}
             dailyNotes={bundle.dailyNotes}
             onAddWater={handleAddWater}
             onDeleteWater={handleDeleteWater}
+            onAddMeal={handleAddMeal}
+            onDeleteMeal={handleDeleteMeal}
+            onSaveFoodItem={handleSaveFoodItem}
+            onDeleteFoodItem={handleDeleteFoodItem}
             onToggleMed={handleToggleMed}
-            onAddMed={handleAddMed}
+            onSaveMed={handleSaveMed}
             onDeleteMed={handleDeleteMed}
             onSaveDailyNote={handleSaveDailyNote}
             onGoToProfile={() => setActiveTab('profile')}
@@ -561,6 +634,8 @@ export default function App() {
         <EmergencyPassportModal
           cats={bundle.cats}
           initialCatId={activeCat.id}
+          foodItems={bundle.foodItems}
+          mealLogs={bundle.mealLogs}
           medications={bundle.medications}
           medicationLogs={bundle.medicationLogs}
           checkups={bundle.checkups}

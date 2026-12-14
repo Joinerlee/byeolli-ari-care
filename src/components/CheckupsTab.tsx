@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   CalendarClock,
+  Camera,
   ChevronDown,
   ChevronUp,
   Download,
@@ -18,10 +19,12 @@ import {
   evaluateLabMarker,
   formatFileSize,
   formatKoreanDate,
+  getTodayKST,
   LAB_MARKER_DEFS,
   STATUS_BADGE,
 } from '../lib/healthGuide';
 import { CheckupFormModal } from './CheckupFormModal';
+import { PhotoToPdfModal } from './PhotoToPdfModal';
 
 interface CheckupsTabProps {
   cat: CatProfile;
@@ -57,8 +60,36 @@ export function CheckupsTab({
   const [formOpen, setFormOpen] = useState(false);
   const [editingCheckup, setEditingCheckup] = useState<HealthCheckup | null>(null);
   const [uploadingFiles, setUploadingFiles] = useState(false);
+  const [quickPdfOpen, setQuickPdfOpen] = useState(false);
 
   const quickFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleQuickPdfConfirm = async (pdfFile: File) => {
+    if (activeCheckup && !activeCheckup.is_sample) {
+      await onAddFiles(activeCheckup.id, [pdfFile]);
+      return;
+    }
+    // 실제 검진이 아직 없으면 오늘 날짜로 새 검진 기록을 만들며 PDF 바로 저장
+    await onSaveCheckup(
+      {
+        cat_id: cat.id,
+        checkup_date: getTodayKST(),
+        clinic_name: cat.primary_vet_name || '동물병원',
+        weight_kg: cat.weight_kg,
+        overall_status: 'good',
+        vet_summary: '종이 검진표를 사진으로 찍어 PDF로 저장한 기록이에요.',
+        home_care_tip: '',
+        next_checkup_date: '',
+        categories: CHECKUP_CATEGORIES.map((m) => ({
+          key: m.key,
+          status: 'good',
+          comment: '',
+        })),
+        lab_values: [],
+      },
+      [pdfFile]
+    );
+  };
 
   const handleQuickAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -101,24 +132,34 @@ export function CheckupsTab({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="mt-4 space-y-2.5">
           <button
             type="button"
-            onClick={() => {
-              setEditingCheckup(null);
-              setFormOpen(true);
-            }}
-            className="min-h-[56px] rounded-2xl bg-[#1D6FA5] hover:bg-[#165A87] active:scale-[0.98] text-white font-extrabold text-base sm:text-lg flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+            onClick={() => setQuickPdfOpen(true)}
+            className="w-full min-h-[58px] rounded-2xl bg-[#E07A2F] hover:bg-[#C96820] active:scale-[0.98] text-white font-extrabold text-base sm:text-lg flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
           >
-            <Plus className="w-5 h-5 stroke-[2.8]" />새 건강검진 · 파일 등록
+            <Camera className="w-5 h-5" />
+            종이 검진표 찍어서 PDF로 바로 저장
           </button>
-          <button
-            type="button"
-            onClick={onOpenEmergency}
-            className="min-h-[56px] rounded-2xl bg-[#FDECEC] hover:bg-[#FADADA] border border-[#F3BABA] text-[#B52828] font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer"
-          >
-            🏥 병원 제출용 요약 카드 열기
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCheckup(null);
+                setFormOpen(true);
+              }}
+              className="min-h-[52px] rounded-2xl bg-[#1D6FA5] hover:bg-[#165A87] active:scale-[0.98] text-white font-extrabold text-base flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+            >
+              <Plus className="w-5 h-5 stroke-[2.8]" />새 건강검진 상세 등록
+            </button>
+            <button
+              type="button"
+              onClick={onOpenEmergency}
+              className="min-h-[52px] rounded-2xl bg-[#FDECEC] hover:bg-[#FADADA] border border-[#F3BABA] text-[#B52828] font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              🏥 병원 제출용 카드 열기
+            </button>
+          </div>
         </div>
       </section>
 
@@ -291,15 +332,25 @@ export function CheckupsTab({
                   className="hidden"
                   onChange={handleQuickAttach}
                 />
-                <button
-                  type="button"
-                  disabled={uploadingFiles}
-                  onClick={() => quickFileInputRef.current?.click()}
-                  className="px-3.5 py-2 rounded-xl bg-[#E8F4FC] hover:bg-[#D6EAF9] text-[#145580] font-extrabold text-sm flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <FilePlus2 className="w-4 h-4" />
-                  {uploadingFiles ? '올리는 중...' : '+ 파일 추가'}
-                </button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setQuickPdfOpen(true)}
+                    className="px-3 py-2 rounded-xl bg-[#FFF3E6] hover:bg-[#FFE6CC] text-[#A14B0C] font-extrabold text-sm flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" />
+                    찍어서 PDF
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingFiles}
+                    onClick={() => quickFileInputRef.current?.click()}
+                    className="px-3 py-2 rounded-xl bg-[#E8F4FC] hover:bg-[#D6EAF9] text-[#145580] font-extrabold text-sm flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <FilePlus2 className="w-4 h-4" />
+                    {uploadingFiles ? '올리는 중...' : '+ 파일 추가'}
+                  </button>
+                </div>
               </div>
 
               {!activeCheckup.files || activeCheckup.files.length === 0 ? (
@@ -505,6 +556,24 @@ export function CheckupsTab({
           editing={editingCheckup}
           onSave={onSaveCheckup}
           onClose={() => setFormOpen(false)}
+        />
+      )}
+
+      {quickPdfOpen && (
+        <PhotoToPdfModal
+          catName={cat.name}
+          defaultTitle={`${cat.name}_건강검진_${
+            activeCheckup && !activeCheckup.is_sample
+              ? activeCheckup.checkup_date
+              : getTodayKST()
+          }`}
+          targetDescription={
+            activeCheckup && !activeCheckup.is_sample
+              ? `${formatKoreanDate(activeCheckup.checkup_date)} 검진 (${activeCheckup.clinic_name}) 파일 보관함에 바로 추가됩니다`
+              : `${cat.name}의 오늘 날짜 새 건강검진 기록으로 PDF가 바로 저장됩니다`
+          }
+          onConfirmPdf={handleQuickPdfConfirm}
+          onClose={() => setQuickPdfOpen(false)}
         />
       )}
     </div>

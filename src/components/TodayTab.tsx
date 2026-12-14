@@ -3,7 +3,9 @@ import {
   Check,
   CheckCircle2,
   Droplets,
+  Image as ImageIcon,
   NotebookPen,
+  Pencil,
   Pill,
   Plus,
   RotateCcw,
@@ -12,8 +14,12 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AppetiteLevel,
   CatProfile,
   DailyNote,
+  FoodCategory,
+  FoodItem,
+  MealLog,
   Medication,
   MedicationLog,
   WaterLog,
@@ -26,18 +32,36 @@ import {
   getTodayKST,
   getWaterEncouragement,
 } from '../lib/healthGuide';
+import { MealSection } from './MealSection';
+import { MedicationFormModal } from './MedicationFormModal';
+import { formatPillDescription, PillVisualBadge } from './PillVisualBadge';
 
 interface TodayTabProps {
   cat: CatProfile;
   waterLogs: WaterLog[];
+  foodItems: FoodItem[];
+  mealLogs: MealLog[];
   medications: Medication[];
   medicationLogs: MedicationLog[];
   dailyNotes: DailyNote[];
   onAddWater: (note?: string) => Promise<void>;
   onDeleteWater: (id: string) => Promise<void>;
+  onAddMeal: (input: {
+    food_name: string;
+    category: FoodCategory;
+    amount_label: string;
+    appetite: AppetiteLevel;
+    note?: string;
+  }) => Promise<void>;
+  onDeleteMeal: (id: string) => Promise<void>;
+  onSaveFoodItem: (food: Omit<FoodItem, 'id'> & { id?: string }) => Promise<void>;
+  onDeleteFoodItem: (id: string) => Promise<void>;
   onToggleMed: (med: Medication, existing?: MedicationLog) => Promise<void>;
-  onAddMed: (med: Omit<Medication, 'id'>) => Promise<void>;
-  onDeleteMed: (id: string) => Promise<void>;
+  onSaveMed: (
+    med: Omit<Medication, 'id'> & { id?: string },
+    photoFile?: File | null
+  ) => Promise<void>;
+  onDeleteMed: (med: Medication) => Promise<void>;
   onSaveDailyNote: (moodTags: string[], note: string) => Promise<void>;
   onGoToProfile: () => void;
 }
@@ -55,13 +79,19 @@ const MOOD_OPTIONS = [
 export function TodayTab({
   cat,
   waterLogs,
+  foodItems,
+  mealLogs,
   medications,
   medicationLogs,
   dailyNotes,
   onAddWater,
   onDeleteWater,
+  onAddMeal,
+  onDeleteMeal,
+  onSaveFoodItem,
+  onDeleteFoodItem,
   onToggleMed,
-  onAddMed,
+  onSaveMed,
   onDeleteMed,
   onSaveDailyNote,
   onGoToProfile,
@@ -88,6 +118,11 @@ export function TodayTab({
   const weekAvg =
     dailyWaterCounts.reduce((acc, item) => acc + item.count, 0) / 7;
 
+  // Meals count today
+  const todayMealCount = mealLogs.filter(
+    (m) => m.cat_id === cat.id && m.log_date === today
+  ).length;
+
   // Medication state
   const catMeds = medications
     .filter((m) => m.cat_id === cat.id && m.active)
@@ -99,11 +134,13 @@ export function TodayTab({
     todayMedLogs.some((l) => l.medication_id === m.id)
   ).length;
 
-  const [showAddMed, setShowAddMed] = useState(false);
-  const [medName, setMedName] = useState('');
-  const [medDosage, setMedDosage] = useState('');
-  const [medTime, setMedTime] = useState<Medication['time_of_day']>('아침');
-  const [medBusy, setMedBusy] = useState(false);
+  const [medModalOpen, setMedModalOpen] = useState(false);
+  const [editingMed, setEditingMed] = useState<Medication | null>(null);
+  const [zoomedMedPhoto, setZoomedMedPhoto] = useState<{
+    url: string;
+    title: string;
+    desc: string;
+  } | null>(null);
 
   // Daily Note state
   const existingNote = dailyNotes.find(
@@ -122,7 +159,7 @@ export function TodayTab({
     setSelectedTags(existingNote?.mood_tags || []);
     setNoteText(existingNote?.note || '');
     setNoteSavedMsg(false);
-    setShowAddMed(false);
+    setMedModalOpen(false);
   }
 
   const handleWaterClick = async (tag?: string) => {
@@ -143,27 +180,6 @@ export function TodayTab({
       await onDeleteWater(latest.id);
     } finally {
       setWaterBusy(false);
-    }
-  };
-
-  const handleAddMedSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!medName.trim() || medBusy) return;
-    setMedBusy(true);
-    try {
-      await onAddMed({
-        cat_id: cat.id,
-        name: medName.trim(),
-        dosage: medDosage.trim(),
-        time_of_day: medTime,
-        active: true,
-        sort_order: catMeds.length + 1,
-      });
-      setMedName('');
-      setMedDosage('');
-      setShowAddMed(false);
-    } finally {
-      setMedBusy(false);
     }
   };
 
@@ -245,12 +261,15 @@ export function TodayTab({
               </button>
             )}
 
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1 text-sm font-bold px-3 py-1 rounded-xl bg-white/90 border border-[#E6DDD0] text-[#165985]">
-                💧 오늘 물 {waterCount}번
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <span className="inline-flex items-center gap-1 text-sm font-bold px-2.5 py-1 rounded-xl bg-white/90 border border-[#E6DDD0] text-[#165985]">
+                💧 물 {waterCount}번
               </span>
-              <span className="inline-flex items-center gap-1 text-sm font-bold px-3 py-1 rounded-xl bg-white/90 border border-[#E6DDD0] text-[#16653E]">
-                💊 약 {takenCount}/{catMeds.length} 완료
+              <span className="inline-flex items-center gap-1 text-sm font-bold px-2.5 py-1 rounded-xl bg-white/90 border border-[#E6DDD0] text-[#B85A14]">
+                🍽️ 식사 {todayMealCount}번
+              </span>
+              <span className="inline-flex items-center gap-1 text-sm font-bold px-2.5 py-1 rounded-xl bg-white/90 border border-[#E6DDD0] text-[#16653E]">
+                💊 약 {takenCount}/{catMeds.length}
               </span>
             </div>
           </div>
@@ -287,7 +306,6 @@ export function TodayTab({
             </span>
           </div>
 
-          {/* Visual drops row */}
           <div className="mt-3.5 flex items-center justify-center gap-2 flex-wrap">
             {Array.from({ length: Math.max(waterGoal, waterCount) }).map((_, i) => {
               const filled = i < waterCount;
@@ -312,7 +330,6 @@ export function TodayTab({
           <p className="mt-0.5 text-sm text-[#496F8A]">{encouragement.sub}</p>
         </div>
 
-        {/* Big Primary Action Buttons */}
         <div className="mt-4 flex items-stretch gap-2.5">
           <button
             type="button"
@@ -334,7 +351,6 @@ export function TodayTab({
           </button>
         </div>
 
-        {/* Optional Quick Water Source Tags */}
         <div className="mt-3 flex items-center gap-2 flex-wrap">
           <span className="text-xs font-bold text-[#7A7166]">빠른 메모 추가:</span>
           {WATER_QUICK_TAGS.map((tag) => (
@@ -350,7 +366,6 @@ export function TodayTab({
           ))}
         </div>
 
-        {/* Today's Drink Time Chips */}
         {todayWater.length > 0 && (
           <div className="mt-4 pt-3.5 border-t border-[#F0E9DF]">
             <p className="text-xs font-bold text-[#7A7166] mb-2">
@@ -382,7 +397,6 @@ export function TodayTab({
           </div>
         )}
 
-        {/* Friendly 7-day Trend Strip */}
         <div className="mt-5 pt-4 border-t border-[#F0E9DF]">
           <div className="flex items-center justify-between mb-2.5">
             <span className="text-sm font-extrabold text-[#3E3831]">
@@ -429,11 +443,22 @@ export function TodayTab({
         </div>
       </section>
 
-      {/* 3. Daily Medication / Supplement Checklist */}
+      {/* 3. Food & Meal Intake Section ("뭘 먹는지, 뭘 얼마나 먹었는지") */}
+      <MealSection
+        cat={cat}
+        foodItems={foodItems}
+        mealLogs={mealLogs}
+        onAddMeal={onAddMeal}
+        onDeleteMeal={onDeleteMeal}
+        onSaveFoodItem={onSaveFoodItem}
+        onDeleteFoodItem={onDeleteFoodItem}
+      />
+
+      {/* 4. Daily Medication / Supplement Checklist (with Human-Pill-Style Identification!) */}
       <section className="warm-card rounded-3xl p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="w-9 h-9 rounded-2xl bg-[#E8F7EF] text-[#1D7A4E] flex items-center justify-center">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-2xl bg-[#E8F7EF] text-[#1D7A4E] flex items-center justify-center shrink-0">
               <Pill className="w-5 h-5" />
             </span>
             <div>
@@ -441,174 +466,165 @@ export function TodayTab({
                 오늘 약 · 영양제 체크
               </h3>
               <p className="text-sm text-[#6B6257]">
-                먹인 뒤 한 번만 눌러두면 가족끼리 중복으로 먹일 걱정이 없어요
+                알약 모양·색깔·적힌 글자까지 한눈에 보고 중복 없이 체크해요
               </p>
             </div>
           </div>
         </div>
 
-        <div className="mt-4 space-y-2.5">
+        <div className="mt-4 space-y-3">
           {catMeds.length === 0 ? (
             <div className="rounded-2xl bg-[#FAF7F2] border border-dashed border-[#D8CEBF] p-5 text-center text-[15px] text-[#6E6459]">
-              등록된 약이나 영양제가 없어요. 아래 버튼으로 쉽게 추가해 보세요!
+              등록된 약이나 영양제가 없어요. 아래 버튼으로 알약 모양과 함께 추가해 보세요!
             </div>
           ) : (
             catMeds.map((med) => {
               const log = todayMedLogs.find((l) => l.medication_id === med.id);
               const taken = Boolean(log);
+              const pillDesc = formatPillDescription(med);
+              const hasPillInfo = Boolean(
+                med.pill_shape || med.pill_color || med.pill_imprint
+              );
+
               return (
                 <div
                   key={med.id}
-                  className={`rounded-2xl border-2 p-3.5 sm:p-4 flex items-center justify-between gap-3 transition ${
+                  className={`rounded-2xl border-2 p-3.5 sm:p-4 transition ${
                     taken
                       ? 'bg-[#EDF9F2] border-[#9AD9B8]'
                       : 'bg-[#FAF7F2] border-[#E7DEC9] hover:border-[#D4C5AE]'
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onToggleMed(med, log)}
-                    className="flex-1 flex items-center gap-3.5 text-left cursor-pointer min-w-0"
-                  >
-                    <div
-                      className={`w-10 h-10 rounded-2xl flex items-center justify-center border-2 shrink-0 transition ${
-                        taken
-                          ? 'bg-[#1D7A4E] border-[#1D7A4E] text-white'
-                          : 'bg-white border-[#C9BEB0] text-transparent'
-                      }`}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleMed(med, log)}
+                      className="flex-1 flex items-start gap-3 text-left cursor-pointer min-w-0"
                     >
-                      <Check className="w-6 h-6 stroke-[3]" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-extrabold px-2 py-0.5 rounded-lg bg-white border border-[#DED4C5] text-[#575047]">
-                          {med.time_of_day}
-                        </span>
-                        <span
-                          className={`text-lg font-extrabold truncate ${
-                            taken ? 'text-[#155938]' : 'text-[#1F1D1A]'
-                          }`}
-                        >
-                          {med.name}
-                        </span>
+                      <div
+                        className={`mt-0.5 w-10 h-10 rounded-2xl flex items-center justify-center border-2 shrink-0 transition ${
+                          taken
+                            ? 'bg-[#1D7A4E] border-[#1D7A4E] text-white'
+                            : 'bg-white border-[#C9BEB0] text-transparent'
+                        }`}
+                      >
+                        <Check className="w-6 h-6 stroke-[3]" />
                       </div>
-                      <div className="mt-0.5 text-sm text-[#575047]">
-                        {med.dosage && <span>{med.dosage}</span>}
-                        {taken && log && (
-                          <span className="ml-2 font-bold text-[#1D7A4E] inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {formatKoreanTime(log.taken_at)} 먹었어요
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
 
-                  <button
-                    type="button"
-                    aria-label={`${med.name} 목록에서 삭제`}
-                    onClick={() => {
-                      if (window.confirm(`'${med.name}' 항목을 목록에서 지울까요?`)) {
-                        onDeleteMed(med.id);
-                      }
-                    }}
-                    className="p-2 rounded-xl text-[#A3988C] hover:text-[#C93636] hover:bg-white/80 transition cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-extrabold px-2 py-0.5 rounded-lg bg-white border border-[#DED4C5] text-[#575047]">
+                            {med.time_of_day}
+                          </span>
+                          <span
+                            className={`text-lg font-extrabold ${
+                              taken ? 'text-[#155938]' : 'text-[#1F1D1A]'
+                            }`}
+                          >
+                            {med.name}
+                          </span>
+                        </div>
+
+                        {med.purpose && (
+                          <p className="mt-0.5 text-sm font-bold text-[#1D6FA5]">
+                            💡 {med.purpose}
+                          </p>
+                        )}
+
+                        <div className="mt-0.5 text-sm text-[#575047] flex flex-wrap items-center gap-x-2">
+                          {med.dosage && <span>복용량: {med.dosage}</span>}
+                          {taken && log && (
+                            <span className="font-bold text-[#1D7A4E] inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {formatKoreanTime(log.taken_at)} 먹었어요
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={`${med.name} 수정`}
+                        onClick={() => {
+                          setEditingMed(med);
+                          setMedModalOpen(true);
+                        }}
+                        className="p-2 rounded-xl text-[#7A7166] hover:text-[#1F1D1A] hover:bg-white/80 transition cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${med.name} 목록에서 삭제`}
+                        onClick={() => {
+                          if (window.confirm(`'${med.name}' 항목을 목록에서 지울까요?`)) {
+                            onDeleteMed(med);
+                          }
+                        }}
+                        className="p-2 rounded-xl text-[#A3988C] hover:text-[#C93636] hover:bg-white/80 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Pill Appearance Identification Row */}
+                  {(hasPillInfo || med.photo_url) && (
+                    <div className="mt-3 pt-2.5 border-t border-black/8 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {hasPillInfo && (
+                          <PillVisualBadge
+                            shape={med.pill_shape || '원형'}
+                            color={med.pill_color || '하양'}
+                            imprint={med.pill_imprint || ''}
+                            size="sm"
+                          />
+                        )}
+                        <div className="text-xs sm:text-sm font-bold text-[#4A433B] leading-snug">
+                          {pillDesc || '알약 식별 정보'}
+                        </div>
+                      </div>
+
+                      {med.photo_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setZoomedMedPhoto({
+                              url: med.photo_url!,
+                              title: med.name,
+                              desc: pillDesc,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F3ECE2] border border-[#DDD3C5] text-xs font-extrabold text-[#3E3831] flex items-center gap-1.5 cursor-pointer shrink-0"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5 text-[#1D6FA5]" />
+                          실제 약 사진 보기
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })
           )}
         </div>
 
-        {/* Add Medication Inline Form */}
-        {!showAddMed ? (
-          <button
-            type="button"
-            onClick={() => setShowAddMed(true)}
-            className="mt-4 w-full py-3.5 rounded-2xl bg-[#FAF7F2] hover:bg-[#F2EAE0] border border-[#E0D5C5] text-[#3E3831] font-bold text-[15px] flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            <Plus className="w-5 h-5" />
-            약 · 영양제 새로 추가하기
-          </button>
-        ) : (
-          <form
-            onSubmit={handleAddMedSubmit}
-            className="mt-4 rounded-2xl bg-[#FAF7F2] border border-[#E0D5C5] p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-base text-[#1F1D1A]">
-                새 약 · 영양제 등록
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowAddMed(false)}
-                className="text-sm font-bold text-[#7A7166] cursor-pointer"
-              >
-                닫기
-              </button>
-            </div>
-            <div>
-              <label className="block text-sm font-bold text-[#4A433B] mb-1">
-                약 또는 영양제 이름 *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="예: 신장 보조제, 구내염 약, 유산균"
-                value={medName}
-                onChange={(e) => setMedName(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl bg-white border border-[#D8CEBF] text-base focus:outline-none focus:border-[#E07A2F]"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-bold text-[#4A433B] mb-1">
-                  먹이는 시간
-                </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {(['아침', '점심', '저녁', '수시'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setMedTime(t)}
-                      className={`py-2.5 rounded-xl text-sm font-bold border transition cursor-pointer ${
-                        medTime === t
-                          ? 'bg-[#1F1D1A] text-white border-[#1F1D1A]'
-                          : 'bg-white text-[#4A433B] border-[#D8CEBF]'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-[#4A433B] mb-1">
-                  먹이는 양 (선택)
-                </label>
-                <input
-                  type="text"
-                  placeholder="예: 반 알, 1포, 츄르에 섞어서"
-                  value={medDosage}
-                  onChange={(e) => setMedDosage(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-white border border-[#D8CEBF] text-base focus:outline-none focus:border-[#E07A2F]"
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={medBusy}
-              className="w-full py-3.5 rounded-xl bg-[#1D7A4E] hover:bg-[#17643F] text-white font-extrabold text-base transition cursor-pointer"
-            >
-              저장하기
-            </button>
-          </form>
-        )}
+        <button
+          type="button"
+          onClick={() => {
+            setEditingMed(null);
+            setMedModalOpen(true);
+          }}
+          className="mt-4 w-full py-3.5 rounded-2xl bg-[#FAF7F2] hover:bg-[#F2EAE0] border border-[#E0D5C5] text-[#3E3831] font-extrabold text-[15px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <Plus className="w-5 h-5" />
+          약 · 영양제 새로 추가 (알약 모양·글자 함께 등록)
+        </button>
       </section>
 
-      {/* 4. Today's Gentle Condition Note */}
+      {/* 5. Today's Gentle Condition Note */}
       <section className="warm-card rounded-3xl p-5 sm:p-6">
         <div className="flex items-center gap-2 mb-3">
           <span className="w-9 h-9 rounded-2xl bg-[#FFF3E6] text-[#D96B1F] flex items-center justify-center">
@@ -671,6 +687,45 @@ export function TodayTab({
           </p>
         )}
       </section>
+
+      {/* Medication Add / Edit Modal */}
+      {medModalOpen && (
+        <MedicationFormModal
+          cat={cat}
+          editing={editingMed}
+          nextSortOrder={catMeds.length + 1}
+          onSave={onSaveMed}
+          onClose={() => setMedModalOpen(false)}
+        />
+      )}
+
+      {/* Pill Photo Lightbox */}
+      {zoomedMedPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4"
+          onClick={() => setZoomedMedPhoto(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedMedPhoto(null)}
+            className="self-end mb-3 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={zoomedMedPhoto.url}
+            alt={zoomedMedPhoto.title}
+            className="max-h-[75vh] max-w-full rounded-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <div className="mt-3 text-center text-white" onClick={(e) => e.stopPropagation()}>
+            <p className="font-extrabold text-lg">{zoomedMedPhoto.title}</p>
+            {zoomedMedPhoto.desc && (
+              <p className="text-sm text-white/85 mt-0.5">{zoomedMedPhoto.desc}</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

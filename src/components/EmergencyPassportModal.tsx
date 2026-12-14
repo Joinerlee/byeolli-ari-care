@@ -10,25 +10,32 @@ import {
   Phone,
   Pill,
   Printer,
+  Utensils,
   X,
 } from 'lucide-react';
 import type {
   CatId,
   CatProfile,
+  FoodItem,
   HealthCheckup,
+  MealLog,
   Medication,
   MedicationLog,
 } from '../types';
 import {
   calculateCatAge,
   formatKoreanDate,
+  formatKoreanTime,
   getTodayKST,
   STATUS_BADGE,
 } from '../lib/healthGuide';
+import { formatPillDescription, PillVisualBadge } from './PillVisualBadge';
 
 interface EmergencyPassportModalProps {
   cats: CatProfile[];
   initialCatId: CatId;
+  foodItems: FoodItem[];
+  mealLogs: MealLog[];
   medications: Medication[];
   medicationLogs: MedicationLog[];
   checkups: HealthCheckup[];
@@ -38,6 +45,8 @@ interface EmergencyPassportModalProps {
 export function EmergencyPassportModal({
   cats,
   initialCatId,
+  foodItems,
+  mealLogs,
   medications,
   medicationLogs,
   checkups,
@@ -156,6 +165,10 @@ export function EmergencyPassportModal({
           <div className="p-4 sm:p-6 space-y-6">
             {visibleCats.map((cat) => {
               const ageInfo = calculateCatAge(cat.birthday);
+              const catFoods = foodItems.filter((f) => f.cat_id === cat.id && f.active);
+              const todayMeals = mealLogs
+                .filter((m) => m.cat_id === cat.id && m.log_date === today)
+                .sort((a, b) => b.logged_at.localeCompare(a.logged_at));
               const catMeds = medications.filter((m) => m.cat_id === cat.id && m.active);
               const todayTakenIds = new Set(
                 medicationLogs
@@ -274,47 +287,119 @@ export function EmergencyPassportModal({
                     )}
                   </div>
 
-                  {/* Current Medications */}
+                  {/* Diet / Regular Food & Today's Meals */}
                   <div>
                     <h4 className="text-base font-extrabold text-[#1F1D1A] flex items-center gap-1.5 mb-2">
-                      <Pill className="w-4 h-4 text-[#E07A2F]" />
-                      현재 복용 중인 약 · 영양제
+                      <Utensils className="w-4 h-4 text-[#D96B1F]" />
+                      평소 먹는 사료 · 오늘 식사 내역
+                    </h4>
+                    <div className="bg-[#FAF7F2] rounded-2xl p-3.5 border border-[#EFE6DA] space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {catFoods.map((f) => (
+                          <span
+                            key={f.id}
+                            className="text-xs font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E2D8CA] text-[#3E3831]"
+                          >
+                            [{f.category}] {f.name} ({f.default_amount})
+                          </span>
+                        ))}
+                      </div>
+                      {todayMeals.length > 0 ? (
+                        <div className="pt-1.5 border-t border-[#EAE1D5] text-sm text-[#3E3831] space-y-1">
+                          <div className="text-xs font-extrabold text-[#7A7166]">
+                            오늘 섭취 기록 ({todayMeals.length}회)
+                          </div>
+                          {todayMeals.map((m) => (
+                            <div key={m.id}>
+                              • {formatKoreanTime(m.logged_at)} —{' '}
+                              <strong>{m.food_name}</strong> ({m.amount_label} · {m.appetite})
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#7A7166]">오늘 등록된 식사 기록 없음</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Current Medications (with Pill Visual Identification!) */}
+                  <div>
+                    <h4 className="text-base font-extrabold text-[#1F1D1A] flex items-center gap-1.5 mb-2">
+                      <Pill className="w-4 h-4 text-[#1D7A4E]" />
+                      현재 복용 중인 약 · 알약 모양 식별 정보
                     </h4>
                     {catMeds.length === 0 ? (
                       <p className="text-sm text-[#7A7166] bg-[#FAF7F2] rounded-xl p-3">
                         등록된 상시 복용 약이 없어요.
                       </p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         {catMeds.map((m) => {
                           const takenToday = todayTakenIds.has(m.id);
+                          const pillDesc = formatPillDescription(m);
+                          const hasPillInfo = Boolean(
+                            m.pill_shape || m.pill_color || m.pill_imprint
+                          );
                           return (
                             <div
                               key={m.id}
-                              className="flex items-center justify-between gap-2 bg-[#FAF7F2] rounded-xl px-3.5 py-2.5 border border-[#EFE6DA]"
+                              className="bg-[#FAF7F2] rounded-2xl px-3.5 py-3 border border-[#EFE6DA] space-y-2"
                             >
-                              <div>
-                                <span className="inline-block text-xs font-bold px-2 py-0.5 rounded-md bg-white border border-[#E2D8CA] text-[#575047] mr-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-block text-xs font-extrabold px-2.5 py-0.5 rounded-md bg-white border border-[#E2D8CA] text-[#575047]">
                                   {m.time_of_day}
                                 </span>
-                                <span className="font-bold text-[15px] text-[#1F1D1A]">
-                                  {m.name}
+                                <span
+                                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                                    takenToday
+                                      ? 'bg-[#E8F7EF] text-[#16653E]'
+                                      : 'bg-[#F3ECE2] text-[#6E6459]'
+                                  }`}
+                                >
+                                  {takenToday ? '오늘 복용함' : '오늘 미복용'}
                                 </span>
-                                {m.dosage && (
-                                  <span className="text-sm text-[#575047] ml-1.5">
-                                    ({m.dosage})
-                                  </span>
-                                )}
                               </div>
-                              <span
-                                className={`text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${
-                                  takenToday
-                                    ? 'bg-[#E8F7EF] text-[#16653E]'
-                                    : 'bg-[#F3ECE2] text-[#6E6459]'
-                                }`}
-                              >
-                                {takenToday ? '오늘 복용함' : '오늘 미복용'}
-                              </span>
+                              <div className="flex items-center gap-3 min-w-0">
+                                {hasPillInfo && (
+                                  <PillVisualBadge
+                                    shape={m.pill_shape || '원형'}
+                                    color={m.pill_color || '하양'}
+                                    imprint={m.pill_imprint || ''}
+                                    size="sm"
+                                  />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-extrabold text-[15px] text-[#1F1D1A] leading-snug">
+                                    {m.name}
+                                    {m.dosage && (
+                                      <span className="text-sm font-semibold text-[#575047] ml-1.5 whitespace-nowrap">
+                                        ({m.dosage})
+                                      </span>
+                                    )}
+                                  </div>
+                                  {pillDesc && (
+                                    <div className="text-xs font-bold text-[#4A433B] mt-0.5">
+                                      외형: {pillDesc}
+                                    </div>
+                                  )}
+                                  {m.purpose && (
+                                    <div className="text-xs font-bold text-[#1D6FA5] mt-0.5">
+                                      용도: {m.purpose}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                              {m.photo_url && (
+                                <a
+                                  href={m.photo_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1D6FA5] underline no-print"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  실제 약 · 봉투 사진 열기
+                                </a>
+                              )}
                             </div>
                           );
                         })}
@@ -326,7 +411,7 @@ export function EmergencyPassportModal({
                   <div>
                     <h4 className="text-base font-extrabold text-[#1F1D1A] flex items-center gap-1.5 mb-2">
                       <FileText className="w-4 h-4 text-[#1D6FA5]" />
-                      최근 건강검진 요약 & 원본 파일
+                      최근 건강검진 요약 & PDF 원본 파일
                     </h4>
 
                     {latestCheckup ? (
@@ -374,7 +459,7 @@ export function EmergencyPassportModal({
                     {allFiles.length > 0 && (
                       <div className="mt-3 space-y-2 no-print">
                         <p className="text-xs font-bold text-[#575047]">
-                          📎 바로 열 수 있는 검진 원본 파일 ({allFiles.length}건)
+                          📎 바로 열 수 있는 검진 PDF · 원본 파일 ({allFiles.length}건)
                         </p>
                         {allFiles.map((file) => (
                           <a

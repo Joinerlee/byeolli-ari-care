@@ -24,6 +24,7 @@
     color: #1F1D1A;
     line-height: 1.55;
     word-break: keep-all;
+    overflow-x: hidden;
   }
 
   button,

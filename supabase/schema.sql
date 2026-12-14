@@ -82,20 +82,62 @@ CREATE TABLE IF NOT EXISTS public.water_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_water_logs_cat_date ON public.water_logs(cat_id, log_date);
 
--- 4. 복용 약 · 영양제 목록
+-- 4. 평소 먹는 사료 · 습식 · 간식 메뉴 목록
+CREATE TABLE IF NOT EXISTS public.food_items (
+  id TEXT PRIMARY KEY,
+  cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '사료', -- 사료 / 습식 / 간식
+  default_amount TEXT DEFAULT '반 그릇',
+  brand_memo TEXT DEFAULT '',
+  active BOOLEAN NOT NULL DEFAULT true,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_food_items_cat ON public.food_items(cat_id);
+
+-- 5. 오늘 식사 · 간식 섭취 기록 (뭘 얼마나 먹었는지)
+CREATE TABLE IF NOT EXISTS public.meal_logs (
+  id TEXT PRIMARY KEY,
+  cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
+  log_date TEXT NOT NULL, -- YYYY-MM-DD
+  logged_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  food_name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '사료', -- 사료 / 습식 / 간식
+  amount_label TEXT NOT NULL DEFAULT '보통',
+  appetite TEXT NOT NULL DEFAULT '완식', -- 완식 / 보통 / 남김
+  note TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_meal_logs_cat_date ON public.meal_logs(cat_id, log_date);
+
+-- 6. 복용 약 · 영양제 목록 (인간 약 식별처럼 모양·색깔·각인·사진 포함)
 CREATE TABLE IF NOT EXISTS public.medications (
   id TEXT PRIMARY KEY,
   cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   dosage TEXT DEFAULT '',
-  time_of_day TEXT NOT NULL DEFAULT '아침', -- 아침 / 저녁 / 수시
+  time_of_day TEXT NOT NULL DEFAULT '아침', -- 아침 / 점심 / 저녁 / 수시
   active BOOLEAN NOT NULL DEFAULT true,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  pill_shape TEXT DEFAULT '',
+  pill_color TEXT DEFAULT '',
+  pill_imprint TEXT DEFAULT '',
+  purpose TEXT DEFAULT '',
+  photo_url TEXT DEFAULT '',
+  photo_storage_path TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_medications_cat ON public.medications(cat_id);
 
--- 5. 일일 약 복용 체크 기록
+-- 기존 테이블이 이미 있을 경우 새 컬럼 안전하게 추가
+ALTER TABLE public.medications ADD COLUMN IF NOT EXISTS pill_shape TEXT DEFAULT '';
+ALTER TABLE public.medications ADD COLUMN IF NOT EXISTS pill_color TEXT DEFAULT '';
+ALTER TABLE public.medications ADD COLUMN IF NOT EXISTS pill_imprint TEXT DEFAULT '';
+ALTER TABLE public.medications ADD COLUMN IF NOT EXISTS purpose TEXT DEFAULT '';
+ALTER TABLE public.medications ADD COLUMN IF NOT EXISTS photo_url TEXT DEFAULT '';
+ALTER TABLE public.medications ADD COLUMN IF NOT EXISTS photo_storage_path TEXT DEFAULT '';
+
+-- 7. 일일 약 복용 체크 기록
 CREATE TABLE IF NOT EXISTS public.medication_logs (
   id TEXT PRIMARY KEY,
   cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
@@ -106,7 +148,7 @@ CREATE TABLE IF NOT EXISTS public.medication_logs (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_med_logs_unique ON public.medication_logs(medication_id, log_date);
 
--- 6. 오늘 한 줄 컨디션 메모
+-- 8. 오늘 한 줄 컨디션 메모
 CREATE TABLE IF NOT EXISTS public.daily_notes (
   id TEXT PRIMARY KEY, -- `${cat_id}_${log_date}`
   cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
@@ -116,7 +158,7 @@ CREATE TABLE IF NOT EXISTS public.daily_notes (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 7. 건강검진 기록 (친절한 항목별 신호등 + 의사 소견 + 선택적 수치)
+-- 9. 건강검진 기록 (친절한 항목별 신호등 + 의사 소견 + 선택적 수치)
 CREATE TABLE IF NOT EXISTS public.checkups (
   id TEXT PRIMARY KEY,
   cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
@@ -134,7 +176,7 @@ CREATE TABLE IF NOT EXISTS public.checkups (
 );
 CREATE INDEX IF NOT EXISTS idx_checkups_cat_date ON public.checkups(cat_id, checkup_date DESC);
 
--- 8. 건강검진 첨부 파일 (원본 PDF · 결과지 사진)
+-- 10. 건강검진 첨부 파일 (원본 PDF · 사진→PDF 변환본 · 결과지 사진)
 CREATE TABLE IF NOT EXISTS public.checkup_files (
   id TEXT PRIMARY KEY,
   checkup_id TEXT NOT NULL REFERENCES public.checkups(id) ON DELETE CASCADE,
@@ -148,7 +190,7 @@ CREATE TABLE IF NOT EXISTS public.checkup_files (
 );
 CREATE INDEX IF NOT EXISTS idx_checkup_files_checkup ON public.checkup_files(checkup_id);
 
--- 9. 치아 · 잇몸 사진 기록
+-- 11. 치아 · 잇몸 사진 기록
 CREATE TABLE IF NOT EXISTS public.dental_photos (
   id TEXT PRIMARY KEY,
   cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
@@ -163,18 +205,20 @@ CREATE TABLE IF NOT EXISTS public.dental_photos (
 CREATE INDEX IF NOT EXISTS idx_dental_photos_cat_date ON public.dental_photos(cat_id, photo_date DESC);
 
 -- ============================================================
--- 10. 파일 저장소 버킷 생성 (검진 PDF · 치아 사진용, 1GB 무료)
+-- 12. 파일 저장소 버킷 생성 (검진 PDF · 치아 사진 · 약 사진용, 1GB 무료)
 -- ============================================================
 INSERT INTO storage.buckets (id, name, public, file_size_limit)
 VALUES ('pet-records', 'pet-records', true, 20971520)
 ON CONFLICT (id) DO UPDATE SET public = true, file_size_limit = 20971520;
 
 -- ============================================================
--- 11. RLS (Row Level Security) 정책 — 가족 웹앱 바로 동작하도록 구성
+-- 13. RLS (Row Level Security) 정책 — 가족 웹앱 바로 동작하도록 구성
 -- ============================================================
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.water_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.food_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.meal_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.medications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.medication_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.daily_notes ENABLE ROW LEVEL SECURITY;
@@ -187,8 +231,8 @@ DECLARE
   tbl TEXT;
 BEGIN
   FOREACH tbl IN ARRAY ARRAY[
-    'app_settings', 'cats', 'water_logs', 'medications',
-    'medication_logs', 'daily_notes', 'checkups', 'checkup_files', 'dental_photos'
+    'app_settings', 'cats', 'water_logs', 'food_items', 'meal_logs',
+    'medications', 'medication_logs', 'daily_notes', 'checkups', 'checkup_files', 'dental_photos'
   ]
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS "family_full_access_%s" ON public.%I', tbl, tbl);

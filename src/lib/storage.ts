@@ -1,19 +1,23 @@
 import type {
   AppDataBundle,
   AppSettings,
+  AppetiteLevel,
   CatId,
   CatProfile,
   CheckupFile,
   DailyNote,
   DentalPhoto,
+  FoodCategory,
+  FoodItem,
   HealthCheckup,
+  MealLog,
   Medication,
   MedicationLog,
   WaterLog,
 } from '../types';
 import { prepareFileForUpload, sanitizeStorageFileName } from './imageUtils';
 import { deleteLocalBlob, loadLocalBlobUrl, saveLocalBlob } from './localBlobDb';
-import { createInitialSeedData } from './seedData';
+import { createDefaultFoodItems, createInitialSeedData } from './seedData';
 import { isCloudConfigured, STORAGE_BUCKET, supabase } from './supabaseClient';
 
 const LOCAL_STORAGE_KEY = 'byeolli_ari_care_data_v1';
@@ -30,7 +34,24 @@ function readLocalBundle(): AppDataBundle {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seed));
       return seed;
     }
-    return JSON.parse(raw) as AppDataBundle;
+    const parsed = JSON.parse(raw) as Partial<AppDataBundle>;
+    const seed = createInitialSeedData();
+    // Migrate older saved local data gracefully without losing records
+    const merged: AppDataBundle = {
+      settings: parsed.settings || seed.settings,
+      cats: parsed.cats && parsed.cats.length > 0 ? parsed.cats : seed.cats,
+      waterLogs: Array.isArray(parsed.waterLogs) ? parsed.waterLogs : [],
+      foodItems: Array.isArray(parsed.foodItems)
+        ? parsed.foodItems
+        : createDefaultFoodItems(),
+      mealLogs: Array.isArray(parsed.mealLogs) ? parsed.mealLogs : [],
+      medications: Array.isArray(parsed.medications) ? parsed.medications : seed.medications,
+      medicationLogs: Array.isArray(parsed.medicationLogs) ? parsed.medicationLogs : [],
+      dailyNotes: Array.isArray(parsed.dailyNotes) ? parsed.dailyNotes : [],
+      checkups: Array.isArray(parsed.checkups) ? parsed.checkups : seed.checkups,
+      dentalPhotos: Array.isArray(parsed.dentalPhotos) ? parsed.dentalPhotos : [],
+    };
+    return merged;
   } catch {
     return createInitialSeedData();
   }
@@ -41,7 +62,6 @@ function writeLocalBundle(bundle: AppDataBundle): void {
 }
 
 async function hydrateLocalBlobs(bundle: AppDataBundle): Promise<AppDataBundle> {
-  // Hydrate IndexedDB blob URLs for files & dental photos in local mode
   const checkups = await Promise.all(
     bundle.checkups.map(async (c) => {
       if (!c.files || c.files.length === 0) return c;
@@ -68,7 +88,17 @@ async function hydrateLocalBlobs(bundle: AppDataBundle): Promise<AppDataBundle> 
     })
   );
 
-  return { ...bundle, checkups, dentalPhotos };
+  const medications = await Promise.all(
+    bundle.medications.map(async (m) => {
+      if (m.photo_storage_path && m.photo_storage_path.startsWith('local:')) {
+        const url = await loadLocalBlobUrl(m.photo_storage_path);
+        return { ...m, photo_url: url || m.photo_url };
+      }
+      return m;
+    })
+  );
+
+  return { ...bundle, checkups, dentalPhotos, medications };
 }
 
 export async function loadAllData(): Promise<AppDataBundle> {
@@ -80,6 +110,8 @@ export async function loadAllData(): Promise<AppDataBundle> {
     settingsRes,
     catsRes,
     waterRes,
+    foodsRes,
+    mealsRes,
     medsRes,
     medLogsRes,
     notesRes,
@@ -90,6 +122,8 @@ export async function loadAllData(): Promise<AppDataBundle> {
     supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle(),
     supabase.from('cats').select('*').order('id', { ascending: false }),
     supabase.from('water_logs').select('*').order('logged_at', { ascending: false }).limit(600),
+    supabase.from('food_items').select('*').order('sort_order', { ascending: true }),
+    supabase.from('meal_logs').select('*').order('logged_at', { ascending: false }).limit(600),
     supabase.from('medications').select('*').order('sort_order', { ascending: true }),
     supabase.from('medication_logs').select('*').order('taken_at', { ascending: false }).limit(600),
     supabase.from('daily_notes').select('*').order('log_date', { ascending: false }).limit(200),
@@ -122,7 +156,6 @@ export async function loadAllData(): Promise<AppDataBundle> {
   }
 
   const catsRaw = (catsRes.data || []) as CatProfile[];
-  // Sort so byeolli is always first, ari second
   const cats = (catsRaw.length > 0 ? catsRaw : seed.cats).sort((a, b) =>
     a.id === 'byeolli' ? -1 : b.id === 'byeolli' ? 1 : 0
   );
@@ -134,10 +167,15 @@ export async function loadAllData(): Promise<AppDataBundle> {
     files: filesByCheckup.get(c.id) || [],
   }));
 
+  const cloudFoods = (!foodsRes.error ? (foodsRes.data as FoodItem[]) : null) || [];
+  const cloudMeals = (!mealsRes.error ? (mealsRes.data as MealLog[]) : null) || [];
+
   return {
     settings: (settingsRes.data as AppSettings | null) || seed.settings,
     cats,
     waterLogs: (waterRes.data || []) as WaterLog[],
+    foodItems: cloudFoods.length > 0 ? cloudFoods : createDefaultFoodItems(),
+    mealLogs: cloudMeals,
     medications: (medsRes.data || []) as Medication[],
     medicationLogs: (medLogsRes.data || []) as MedicationLog[],
     dailyNotes: ((notesRes.data || []) as DailyNote[]).map((n) => ({
@@ -224,10 +262,143 @@ export async function deleteWaterLog(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function saveMedication(med: Omit<Medication, 'id'> & { id?: string }): Promise<Medication> {
+// ---------- Food Menu & Daily Meal Logs ----------
+
+export async function saveFoodItem(
+  food: Omit<FoodItem, 'id'> & { id?: string }
+): Promise<FoodItem> {
+  const item: FoodItem = {
+    ...food,
+    id: food.id || uid('food'),
+  };
+
+  if (!isCloudConfigured || !supabase) {
+    const bundle = readLocalBundle();
+    const exists = bundle.foodItems.some((f) => f.id === item.id);
+    bundle.foodItems = exists
+      ? bundle.foodItems.map((f) => (f.id === item.id ? item : f))
+      : [...bundle.foodItems, item];
+    writeLocalBundle(bundle);
+    return item;
+  }
+
+  const { error } = await supabase.from('food_items').upsert(item);
+  if (error) throw new Error(error.message);
+  return item;
+}
+
+export async function deleteFoodItem(id: string): Promise<void> {
+  if (!isCloudConfigured || !supabase) {
+    const bundle = readLocalBundle();
+    bundle.foodItems = bundle.foodItems.filter((f) => f.id !== id);
+    writeLocalBundle(bundle);
+    return;
+  }
+  const { error } = await supabase.from('food_items').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function addMealLog(input: {
+  cat_id: CatId;
+  log_date: string;
+  food_name: string;
+  category: FoodCategory;
+  amount_label: string;
+  appetite: AppetiteLevel;
+  note?: string;
+}): Promise<MealLog> {
+  const entry: MealLog = {
+    id: uid('meal'),
+    cat_id: input.cat_id,
+    log_date: input.log_date,
+    logged_at: new Date().toISOString(),
+    food_name: input.food_name,
+    category: input.category,
+    amount_label: input.amount_label,
+    appetite: input.appetite,
+    note: input.note || '',
+  };
+
+  if (!isCloudConfigured || !supabase) {
+    const bundle = readLocalBundle();
+    bundle.mealLogs = [entry, ...bundle.mealLogs];
+    writeLocalBundle(bundle);
+    return entry;
+  }
+
+  const { error } = await supabase.from('meal_logs').insert(entry);
+  if (error) throw new Error(error.message);
+  return entry;
+}
+
+export async function deleteMealLog(id: string): Promise<void> {
+  if (!isCloudConfigured || !supabase) {
+    const bundle = readLocalBundle();
+    bundle.mealLogs = bundle.mealLogs.filter((m) => m.id !== id);
+    writeLocalBundle(bundle);
+    return;
+  }
+  const { error } = await supabase.from('meal_logs').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+// ---------- File Upload Helper ----------
+
+async function uploadSingleFile(
+  folder: string,
+  rawFile: File
+): Promise<{ storagePath: string; publicUrl: string; finalSize: number; finalType: string }> {
+  const prepared = await prepareFileForUpload(rawFile);
+
+  if (!isCloudConfigured || !supabase) {
+    const storagePath = `local:${folder}/${sanitizeStorageFileName(prepared.name)}`;
+    const publicUrl = await saveLocalBlob(storagePath, prepared);
+    return {
+      storagePath,
+      publicUrl,
+      finalSize: prepared.size,
+      finalType: prepared.type || 'application/octet-stream',
+    };
+  }
+
+  const storagePath = `${folder}/${sanitizeStorageFileName(prepared.name)}`;
+  const { error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(storagePath, prepared, {
+      contentType: prepared.type || 'application/octet-stream',
+      upsert: false,
+    });
+  if (error) throw new Error(`파일 업로드 오류: ${error.message}`);
+
+  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+  return {
+    storagePath,
+    publicUrl: data.publicUrl,
+    finalSize: prepared.size,
+    finalType: prepared.type || 'application/octet-stream',
+  };
+}
+
+// ---------- Medications (with Pill Appearance, Imprint & Optional Photo) ----------
+
+export async function saveMedication(
+  med: Omit<Medication, 'id'> & { id?: string },
+  photoFile?: File | null
+): Promise<Medication> {
+  let photoUrl = med.photo_url || '';
+  let photoStoragePath = med.photo_storage_path || '';
+
+  if (photoFile) {
+    const up = await uploadSingleFile(`meds/${med.cat_id}`, photoFile);
+    photoUrl = up.publicUrl;
+    photoStoragePath = up.storagePath;
+  }
+
   const item: Medication = {
     ...med,
     id: med.id || uid('med'),
+    photo_url: photoUrl,
+    photo_storage_path: photoStoragePath,
   };
 
   if (!isCloudConfigured || !supabase) {
@@ -245,15 +416,21 @@ export async function saveMedication(med: Omit<Medication, 'id'> & { id?: string
   return item;
 }
 
-export async function deleteMedication(id: string): Promise<void> {
+export async function deleteMedication(med: Medication): Promise<void> {
   if (!isCloudConfigured || !supabase) {
+    if (med.photo_storage_path?.startsWith('local:')) {
+      await deleteLocalBlob(med.photo_storage_path);
+    }
     const bundle = readLocalBundle();
-    bundle.medications = bundle.medications.filter((m) => m.id !== id);
-    bundle.medicationLogs = bundle.medicationLogs.filter((l) => l.medication_id !== id);
+    bundle.medications = bundle.medications.filter((m) => m.id !== med.id);
+    bundle.medicationLogs = bundle.medicationLogs.filter((l) => l.medication_id !== med.id);
     writeLocalBundle(bundle);
     return;
   }
-  const { error } = await supabase.from('medications').delete().eq('id', id);
+  if (med.photo_storage_path && !med.photo_storage_path.startsWith('local:')) {
+    await supabase.storage.from(STORAGE_BUCKET).remove([med.photo_storage_path]);
+  }
+  const { error } = await supabase.from('medications').delete().eq('id', med.id);
   if (error) throw new Error(error.message);
 }
 
@@ -327,41 +504,6 @@ export async function saveDailyNote(
   return item;
 }
 
-async function uploadSingleFile(
-  folder: string,
-  rawFile: File
-): Promise<{ storagePath: string; publicUrl: string; finalSize: number; finalType: string }> {
-  const prepared = await prepareFileForUpload(rawFile);
-
-  if (!isCloudConfigured || !supabase) {
-    const storagePath = `local:${folder}/${sanitizeStorageFileName(prepared.name)}`;
-    const publicUrl = await saveLocalBlob(storagePath, prepared);
-    return {
-      storagePath,
-      publicUrl,
-      finalSize: prepared.size,
-      finalType: prepared.type || 'application/octet-stream',
-    };
-  }
-
-  const storagePath = `${folder}/${sanitizeStorageFileName(prepared.name)}`;
-  const { error } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(storagePath, prepared, {
-      contentType: prepared.type || 'application/octet-stream',
-      upsert: false,
-    });
-  if (error) throw new Error(`파일 업로드 오류: ${error.message}`);
-
-  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
-  return {
-    storagePath,
-    publicUrl: data.publicUrl,
-    finalSize: prepared.size,
-    finalType: prepared.type || 'application/octet-stream',
-  };
-}
-
 export async function createOrUpdateCheckup(
   input: Omit<HealthCheckup, 'id' | 'created_at' | 'files'> & { id?: string },
   newFiles: File[]
@@ -411,7 +553,6 @@ export async function createOrUpdateCheckup(
     bundle.checkups = existing
       ? bundle.checkups.map((c) => (c.id === checkupId ? merged : c))
       : [merged, ...bundle.checkups];
-    // Sync cat latest weight if provided
     if (input.weight_kg) {
       bundle.cats = bundle.cats.map((c) =>
         c.id === input.cat_id ? { ...c, weight_kg: input.weight_kg } : c

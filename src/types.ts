@@ -4,6 +4,32 @@ export type HealthStatus = 'good' | 'watch' | 'alert';
 
 export type DentalStatus = 'good' | 'watch' | 'alert' | 'brushed';
 
+export type FoodCategory = '사료' | '습식' | '간식';
+
+export type AppetiteLevel = '완식' | '보통' | '남김';
+
+export type PillShape =
+  | ''
+  | '원형'
+  | '타원형'
+  | '캡슐'
+  | '반알'
+  | '가루약'
+  | '물약'
+  | '연고·안약';
+
+export type PillColor =
+  | ''
+  | '하양'
+  | '노랑'
+  | '주황'
+  | '분홍'
+  | '빨강'
+  | '초록'
+  | '파랑'
+  | '갈색'
+  | '투명';
+
 export type CheckupCategoryKey =
   | 'kidney'
   | 'liver'
@@ -48,6 +74,29 @@ export interface WaterLog {
   note?: string;
 }
 
+export interface FoodItem {
+  id: string;
+  cat_id: CatId;
+  name: string;
+  category: FoodCategory;
+  default_amount: string;
+  brand_memo?: string;
+  active: boolean;
+  sort_order: number;
+}
+
+export interface MealLog {
+  id: string;
+  cat_id: CatId;
+  log_date: string; // YYYY-MM-DD
+  logged_at: string; // ISO string
+  food_name: string;
+  category: FoodCategory;
+  amount_label: string;
+  appetite: AppetiteLevel;
+  note?: string;
+}
+
 export interface Medication {
   id: string;
   cat_id: CatId;
@@ -56,6 +105,13 @@ export interface Medication {
   time_of_day: '아침' | '점심' | '저녁' | '수시';
   active: boolean;
   sort_order: number;
+  // 인간 약 식별처럼 모양·색상·각인·효능·약 사진으로 바로 알아보기
+  pill_shape?: PillShape;
+  pill_color?: PillColor;
+  pill_imprint?: string;
+  purpose?: string;
+  photo_url?: string;
+  photo_storage_path?: string;
 }
 
 export interface MedicationLog {
@@ -132,6 +188,8 @@ export interface AppDataBundle {
   settings: AppSettings;
   cats: CatProfile[];
   waterLogs: WaterLog[];
+  foodItems: FoodItem[];
+  mealLogs: MealLog[];
   medications: Medication[];
   medicationLogs: MedicationLog[];
   dailyNotes: DailyNote[];

@@ -1,6 +1,71 @@
-import type { AppDataBundle } from '../types';
+import type { AppDataBundle, FoodItem } from '../types';
 import { getTodayKST } from './healthGuide';
 import { DEFAULT_FAMILY_PIN } from './supabaseClient';
+
+export function createDefaultFoodItems(): FoodItem[] {
+  return [
+    {
+      id: 'food-byeolli-1',
+      cat_id: 'byeolli',
+      name: '평소 먹는 건사료',
+      category: '사료',
+      default_amount: '반 그릇',
+      brand_memo: '사료 이름을 수정해 두시면 병원에서도 바로 보여줄 수 있어요',
+      active: true,
+      sort_order: 1,
+    },
+    {
+      id: 'food-byeolli-2',
+      cat_id: 'byeolli',
+      name: '습식 캔 / 파우치',
+      category: '습식',
+      default_amount: '반 캔',
+      brand_memo: '',
+      active: true,
+      sort_order: 2,
+    },
+    {
+      id: 'food-byeolli-3',
+      cat_id: 'byeolli',
+      name: '츄르 / 간식',
+      category: '간식',
+      default_amount: '1개',
+      brand_memo: '',
+      active: true,
+      sort_order: 3,
+    },
+    {
+      id: 'food-ari-1',
+      cat_id: 'ari',
+      name: '평소 먹는 건사료',
+      category: '사료',
+      default_amount: '반 그릇',
+      brand_memo: '사료 이름을 수정해 두시면 병원에서도 바로 보여줄 수 있어요',
+      active: true,
+      sort_order: 1,
+    },
+    {
+      id: 'food-ari-2',
+      cat_id: 'ari',
+      name: '습식 캔 / 파우치',
+      category: '습식',
+      default_amount: '반 캔',
+      brand_memo: '',
+      active: true,
+      sort_order: 2,
+    },
+    {
+      id: 'food-ari-3',
+      cat_id: 'ari',
+      name: '츄르 / 간식',
+      category: '간식',
+      default_amount: '1개',
+      brand_memo: '',
+      active: true,
+      sort_order: 3,
+    },
+  ];
+}
 
 export function createInitialSeedData(): AppDataBundle {
   const today = getTodayKST();
@@ -53,6 +118,8 @@ export function createInitialSeedData(): AppDataBundle {
       },
     ],
     waterLogs: [],
+    foodItems: createDefaultFoodItems(),
+    mealLogs: [],
     medications: [
       {
         id: 'med-byeolli-1',
@@ -62,6 +129,10 @@ export function createInitialSeedData(): AppDataBundle {
         time_of_day: '아침',
         active: true,
         sort_order: 1,
+        pill_shape: '가루약',
+        pill_color: '하양',
+        pill_imprint: '스틱 1포',
+        purpose: '장 건강 · 배변 도움',
       },
       {
         id: 'med-ari-1',
@@ -71,6 +142,10 @@ export function createInitialSeedData(): AppDataBundle {
         time_of_day: '아침',
         active: true,
         sort_order: 1,
+        pill_shape: '가루약',
+        pill_color: '하양',
+        pill_imprint: '스틱 1포',
+        purpose: '장 건강 · 배변 도움',
       },
     ],
     medicationLogs: [],

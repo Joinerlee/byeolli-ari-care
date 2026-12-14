@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   FilePlus2,
@@ -7,6 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { PhotoToPdfModal } from './PhotoToPdfModal';
 import type {
   CatProfile,
   CheckupCategoryItem,
@@ -88,6 +90,7 @@ export function CheckupFormModal({
   });
 
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pdfScannerOpen, setPdfScannerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -194,14 +197,24 @@ export function CheckupFormModal({
                 onChange={handleFilesSelected}
               />
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="mt-3 w-full py-4 rounded-2xl bg-[#E8F4FC] hover:bg-[#D9ECF9] border-2 border-dashed border-[#8CC6EC] text-[#145580] font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer"
-              >
-                <FilePlus2 className="w-5 h-5" />
-                PDF 또는 결과지 사진 선택하기
-              </button>
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPdfScannerOpen(true)}
+                  className="py-4 px-3 rounded-2xl bg-[#FFF3E6] hover:bg-[#FFE6CC] border-2 border-dashed border-[#E69E5D] text-[#A14B0C] font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <Camera className="w-5 h-5" />
+                  사진 찍어서 PDF 만들기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="py-4 px-3 rounded-2xl bg-[#E8F4FC] hover:bg-[#D9ECF9] border-2 border-dashed border-[#8CC6EC] text-[#145580] font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <FilePlus2 className="w-5 h-5" />
+                  기존 PDF · 사진 선택
+                </button>
+              </div>
 
               {pendingFiles.length > 0 && (
                 <div className="mt-3 space-y-2">
@@ -502,6 +515,18 @@ export function CheckupFormModal({
           </div>
         </form>
       </div>
+
+      {pdfScannerOpen && (
+        <PhotoToPdfModal
+          catName={cat.name}
+          defaultTitle={`${cat.name}_건강검진_${checkupDate}`}
+          targetDescription="이 건강검진 기록의 첨부 PDF로 추가됩니다"
+          onConfirmPdf={async (pdfFile) => {
+            setPendingFiles((prev) => [...prev, pdfFile]);
+          }}
+          onClose={() => setPdfScannerOpen(false)}
+        />
+      )}
     </div>
   );
 }
