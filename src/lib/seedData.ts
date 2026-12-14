@@ -1,0 +1,110 @@
+import type { AppDataBundle } from '../types';
+import { getTodayKST } from './healthGuide';
+import { DEFAULT_FAMILY_PIN } from './supabaseClient';
+
+export function createInitialSeedData(): AppDataBundle {
+  const today = getTodayKST();
+  return {
+    settings: {
+      id: 'default',
+      family_pin: DEFAULT_FAMILY_PIN,
+      allow_emergency_without_pin: true,
+    },
+    cats: [
+      {
+        id: 'byeolli',
+        name: '별리',
+        coat_type: '치즈 태비 (치즈냥)',
+        avatar_key: 'byeolli',
+        theme_key: 'cheese',
+        birthday: '',
+        adoption_date: '',
+        gender: '미입력',
+        neutered: true,
+        weight_kg: 4.8,
+        blood_type: '미확인',
+        microchip_no: '',
+        allergies: '특이 알레르기 없음',
+        chronic_conditions: '',
+        primary_vet_name: '',
+        primary_vet_phone: '',
+        notes: '물그릇은 하루에 한 번 새 물로 갈아주면 더 잘 마셔요.',
+        water_goal_times: 4,
+      },
+      {
+        id: 'ari',
+        name: '아리',
+        coat_type: '검은 턱시도냥',
+        avatar_key: 'ari',
+        theme_key: 'tuxedo',
+        birthday: '',
+        adoption_date: '',
+        gender: '미입력',
+        neutered: true,
+        weight_kg: 4.3,
+        blood_type: '미확인',
+        microchip_no: '',
+        allergies: '특이 알레르기 없음',
+        chronic_conditions: '',
+        primary_vet_name: '',
+        primary_vet_phone: '',
+        notes: '간식 줄 때 치아 상태도 같이 한 번씩 살펴봐 주세요.',
+        water_goal_times: 4,
+      },
+    ],
+    waterLogs: [],
+    medications: [
+      {
+        id: 'med-byeolli-1',
+        cat_id: 'byeolli',
+        name: '유산균 / 영양제 (예시)',
+        dosage: '아침 사료에 1포',
+        time_of_day: '아침',
+        active: true,
+        sort_order: 1,
+      },
+      {
+        id: 'med-ari-1',
+        cat_id: 'ari',
+        name: '유산균 / 영양제 (예시)',
+        dosage: '아침 사료에 1포',
+        time_of_day: '아침',
+        active: true,
+        sort_order: 1,
+      },
+    ],
+    medicationLogs: [],
+    dailyNotes: [],
+    checkups: [
+      {
+        id: 'sample-checkup-byeolli',
+        cat_id: 'byeolli',
+        checkup_date: today,
+        clinic_name: '예시 검진 (삭제 후 실제 파일을 등록해 주세요)',
+        weight_kg: 4.8,
+        overall_status: 'good',
+        vet_summary:
+          '전반적으로 아주 건강한 상태예요! 신장과 간 수치가 모두 안정적이며, 오른쪽 어금니 쪽 치석만 가볍게 지켜봐 주세요.',
+        home_care_tip: '하루 4번 이상 물 마시기 유지 + 한 달에 한 번 치아 사진 찍어두기',
+        next_checkup_date: '',
+        categories: [
+          { key: 'kidney', status: 'good', comment: '노폐물 배출이 아주 깔끔해요.' },
+          { key: 'liver', status: 'good', comment: '간 수치가 편안한 정상 범위예요.' },
+          { key: 'glucose', status: 'good', comment: '혈당 안정적이에요.' },
+          { key: 'blood', status: 'good', comment: '빈혈·염증 소견 없어요.' },
+          { key: 'dental', status: 'watch', comment: '어금니 쪽 치석이 살짝 보여서 관찰해요.' },
+          { key: 'general', status: 'good', comment: '몸무게와 활력이 아주 좋아요.' },
+        ],
+        lab_values: [
+          { code: 'CREA', value: 1.3 },
+          { code: 'SDMA', value: 11 },
+          { code: 'ALT', value: 48 },
+        ],
+        is_sample: true,
+        created_at: new Date().toISOString(),
+        files: [],
+      },
+    ],
+    dentalPhotos: [],
+  };
+}

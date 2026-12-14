@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+      "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    background-color: #FAF7F2;
+    color: #1F1D1A;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html.font-large {
+    font-size: 18.5px;
+  }
+
+  body {
+    margin: 0;
+    background-color: #FAF7F2;
+    color: #1F1D1A;
+    line-height: 1.55;
+    word-break: keep-all;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+/* Safe area padding for mobile bottom bar */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Subtle card shadow */
+.warm-card {
+  background-color: #FFFFFF;
+  border: 1px solid #EAE1D5;
+  box-shadow: 0 2px 10px rgba(68, 49, 25, 0.04);
+}
+
+/* Print layout for Emergency Vet Passport */
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-clean {
+    box-shadow: none !important;
+    border: 1px solid #D1D5DB !important;
+  }
+}
