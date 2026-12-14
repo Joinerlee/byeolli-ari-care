@@ -206,7 +206,7 @@ export function TodayTab({
             }`}
           >
             <img
-              src={cat.avatar_key === 'byeolli' ? '/images/byeolli.jpg' : '/images/ari.jpg'}
+              src={cat.avatar_key === 'byeolli' ? './images/byeolli.jpg' : './images/ari.jpg'}
               alt={cat.name}
               className="w-full h-full object-cover"
             />

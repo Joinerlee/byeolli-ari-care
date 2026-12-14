@@ -110,7 +110,7 @@ export function ProfileSettingsTab({
       <section className="warm-card rounded-3xl p-5 sm:p-6">
         <div className="flex items-center gap-3.5 mb-5">
           <img
-            src={cat.avatar_key === 'byeolli' ? '/images/byeolli.jpg' : '/images/ari.jpg'}
+            src={cat.avatar_key === 'byeolli' ? './images/byeolli.jpg' : './images/ari.jpg'}
             alt={cat.name}
             className="w-16 h-16 rounded-2xl object-cover border-2 border-[#E7DCCD]"
           />
@@ -477,7 +477,7 @@ export function ProfileSettingsTab({
             <p className="mt-0.5 text-sm text-[#6B6257]">
               {isCloudConfigured
                 ? '부모님 휴대폰과 내 휴대폰, 병원에서도 기록과 파일이 실시간으로 안전하게 공유됩니다.'
-                : '지금도 바로 써보실 수 있고, Vercel 환경변수에 Supabase 주소와 키를 넣으면 모든 가족 폰에서 실시간 공유됩니다.'}
+                : '지금도 바로 써보실 수 있고, GitHub Secrets 또는 Vercel 환경변수에 무료 Supabase 주소와 키를 넣으면 가족 모두의 폰에서 실시간 공유됩니다.'}
             </p>
           </div>
         </div>

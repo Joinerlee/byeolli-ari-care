@@ -2,14 +2,14 @@
   "name": "별리 · 아리 건강수첩",
   "short_name": "별리아리수첩",
   "description": "별리(치즈냥)와 아리(검은 턱시도냥)의 음수, 투약, 치아 사진, 건강검진 및 병원 제출용 건강수첩",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#FAF7F2",
   "theme_color": "#FAF7F2",
   "lang": "ko",
   "icons": [
     {
-      "src": "/images/cats-together.jpg",
+      "src": "./images/cats-together.jpg",
       "sizes": "1024x1024",
       "type": "image/jpeg",
       "purpose": "any maskable"

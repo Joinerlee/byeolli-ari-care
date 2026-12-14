@@ -43,7 +43,7 @@ export function PinLockScreen({
       <div className="w-full max-w-md warm-card rounded-3xl p-6 sm:p-8 text-center">
         <div className="mx-auto w-28 h-28 rounded-3xl overflow-hidden border-2 border-[#EFE5D8] shadow-sm mb-4 bg-[#FAF7F2]">
           <img
-            src="/images/cats-together.jpg"
+            src="./images/cats-together.jpg"
             alt="별리와 아리"
             className="w-full h-full object-cover"
           />

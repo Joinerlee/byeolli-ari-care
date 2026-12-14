@@ -52,7 +52,7 @@ export function EmergencyPassportModal({
 
   const handleCopyUrl = async () => {
     try {
-      const url = `${window.location.origin}/?mode=emergency`;
+      const url = `${window.location.origin}${window.location.pathname}?mode=emergency`;
       await navigator.clipboard.writeText(url);
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
@@ -183,7 +183,7 @@ export function EmergencyPassportModal({
                   {/* Profile Header */}
                   <div className="flex items-center gap-4">
                     <img
-                      src={cat.avatar_key === 'byeolli' ? '/images/byeolli.jpg' : '/images/ari.jpg'}
+                      src={cat.avatar_key === 'byeolli' ? './images/byeolli.jpg' : './images/ari.jpg'}
                       alt={cat.name}
                       className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 shrink-0 ${
                         isCheese ? 'border-[#F2C79B]' : 'border-[#C6D0E3]'

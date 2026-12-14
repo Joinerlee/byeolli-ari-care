@@ -127,7 +127,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#FAF7F2] flex flex-col items-center justify-center px-6 text-center">
         <img
-          src="/images/cats-together.jpg"
+          src="./images/cats-together.jpg"
           alt="별리와 아리"
           className="w-28 h-28 rounded-3xl object-cover shadow-sm border-2 border-[#EFE6DA] mb-4"
         />
@@ -381,7 +381,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <img
-                src="/images/cats-together.jpg"
+                src="./images/cats-together.jpg"
                 alt="별리 아리"
                 className="w-8 h-8 rounded-xl object-cover border border-[#E6DACB] shrink-0"
               />
@@ -442,7 +442,7 @@ export default function App() {
                   }`}
                 >
                   <img
-                    src={c.avatar_key === 'byeolli' ? '/images/byeolli.jpg' : '/images/ari.jpg'}
+                    src={c.avatar_key === 'byeolli' ? './images/byeolli.jpg' : './images/ari.jpg'}
                     alt={c.name}
                     className="w-10 h-10 rounded-xl object-cover shrink-0 border border-black/10"
                   />
