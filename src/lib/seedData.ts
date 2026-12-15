@@ -154,6 +154,7 @@ export function createInitialSeedData(): AppDataBundle {
       {
         id: 'sample-checkup-byeolli',
         cat_id: 'byeolli',
+        title: '정기 종합 건강검진 (예시)',
         checkup_date: today,
         clinic_name: '예시 검진 (삭제 후 실제 파일을 등록해 주세요)',
         weight_kg: 4.8,

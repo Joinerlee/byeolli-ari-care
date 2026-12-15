@@ -18,18 +18,31 @@ interface PageEntry {
   previewUrl: string;
 }
 
+export interface PhotoPdfSaveMeta {
+  mode: 'new' | 'append';
+  checkupDate: string;
+  checkupTitle: string;
+  clinicName: string;
+}
+
 interface PhotoToPdfModalProps {
   catName: string;
   defaultTitle?: string;
+  defaultClinicName?: string;
   targetDescription?: string;
-  onConfirmPdf: (pdfFile: File) => Promise<void>;
+  allowSeparateCheckupChoice?: boolean;
+  existingCheckupLabel?: string;
+  onConfirmPdf: (pdfFile: File, meta?: PhotoPdfSaveMeta) => Promise<void>;
   onClose: () => void;
 }
 
 export function PhotoToPdfModal({
   catName,
   defaultTitle,
+  defaultClinicName = '',
   targetDescription,
+  allowSeparateCheckupChoice = false,
+  existingCheckupLabel,
   onConfirmPdf,
   onClose,
 }: PhotoToPdfModalProps) {
@@ -37,6 +50,10 @@ export function PhotoToPdfModal({
   const galleryRef = useRef<HTMLInputElement>(null);
 
   const [pages, setPages] = useState<PageEntry[]>([]);
+  const [saveMode, setSaveMode] = useState<'new' | 'append'>('new');
+  const [checkupDate, setCheckupDate] = useState(getTodayKST());
+  const [checkupTitle, setCheckupTitle] = useState('건강검진 결과');
+  const [clinicName, setClinicName] = useState(defaultClinicName);
   const [docTitle, setDocTitle] = useState(
     defaultTitle || `${catName}_건강검진_${getTodayKST()}`
   );
@@ -44,7 +61,6 @@ export function PhotoToPdfModal({
   const [converting, setConverting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Clean up preview blob URLs on unmount
   const pagesRef = useRef<PageEntry[]>([]);
   pagesRef.current = pages;
   useEffect(() => {
@@ -92,8 +108,11 @@ export function PhotoToPdfModal({
     setConverting(true);
     setErrorMsg('');
     try {
-      const cleanName = (docTitle.trim() || `${catName}_건강검진_${getTodayKST()}`)
-        .replace(/[\\/:*?"<>|]/g, '_');
+      const fallbackName = `${catName}_${checkupTitle.trim() || '건강검진'}_${checkupDate}`;
+      const cleanName = (docTitle.trim() || fallbackName).replace(
+        /[\\/:*?"<>|]/g,
+        '_'
+      );
       const pdfFile = await convertPhotosToPdfFile(
         pages.map((p) => p.file),
         `${cleanName}.pdf`
@@ -101,7 +120,12 @@ export function PhotoToPdfModal({
       if (alsoDownload) {
         triggerFileDownload(pdfFile);
       }
-      await onConfirmPdf(pdfFile);
+      await onConfirmPdf(pdfFile, {
+        mode: allowSeparateCheckupChoice && existingCheckupLabel ? saveMode : 'new',
+        checkupDate,
+        checkupTitle: checkupTitle.trim() || '건강검진 결과',
+        clinicName: clinicName.trim() || '동물병원',
+      });
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -147,10 +171,92 @@ export function PhotoToPdfModal({
           </div>
 
           <div className="p-5 space-y-4">
-            {targetDescription && (
-              <div className="rounded-2xl bg-[#EDF9F2] border border-[#BEE5CF] px-4 py-2.5 text-sm font-bold text-[#16653E]">
-                📎 저장 위치: {targetDescription}
+            {/* Choice: Save as a brand-new separate checkup vs append to current */}
+            {allowSeparateCheckupChoice ? (
+              <div className="rounded-2xl bg-white border border-[#E2D8CA] p-4 space-y-3">
+                <div className="text-sm font-extrabold text-[#1F1D1A]">
+                  어떻게 보관할까요?
+                </div>
+                {existingCheckupLabel && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSaveMode('new')}
+                      className={`py-2.5 px-3 rounded-xl text-sm font-extrabold border-2 transition cursor-pointer ${
+                        saveMode === 'new'
+                          ? 'bg-[#E8F7EF] border-[#1D7A4E] text-[#155938]'
+                          : 'bg-[#FAF7F2] border-[#E4DACB] text-[#575047]'
+                      }`}
+                    >
+                      ✨ 새 검진 기록으로 따로 저장
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSaveMode('append')}
+                      className={`py-2.5 px-3 rounded-xl text-sm font-extrabold border-2 transition cursor-pointer ${
+                        saveMode === 'append'
+                          ? 'bg-[#E8F4FC] border-[#1D6FA5] text-[#145580]'
+                          : 'bg-[#FAF7F2] border-[#E4DACB] text-[#575047]'
+                      }`}
+                    >
+                      📎 기존 검진에 파일 추가
+                    </button>
+                  </div>
+                )}
+
+                {saveMode === 'new' || !existingCheckupLabel ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="block text-xs font-bold text-[#6B6257] mb-1">
+                        검진 날짜
+                      </label>
+                      <input
+                        type="date"
+                        value={checkupDate}
+                        onChange={(e) => {
+                          setCheckupDate(e.target.value);
+                          setDocTitle(`${catName}_건강검진_${e.target.value}`);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#DDD3C5] text-sm font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-[#6B6257] mb-1">
+                        검진 종류 / 제목
+                      </label>
+                      <input
+                        type="text"
+                        value={checkupTitle}
+                        onChange={(e) => setCheckupTitle(e.target.value)}
+                        placeholder="예: 혈액검사, 종합검진"
+                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#DDD3C5] text-sm font-bold"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-[#6B6257] mb-1">
+                        병원 이름 (선택)
+                      </label>
+                      <input
+                        type="text"
+                        value={clinicName}
+                        onChange={(e) => setClinicName(e.target.value)}
+                        placeholder="예: 해맑은 동물병원"
+                        className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#DDD3C5] text-sm"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs font-bold text-[#145580] bg-[#F4FAFE] rounded-xl px-3 py-2">
+                    📎 {existingCheckupLabel} 파일 보관함에 함께 추가됩니다.
+                  </p>
+                )}
               </div>
+            ) : (
+              targetDescription && (
+                <div className="rounded-2xl bg-[#EDF9F2] border border-[#BEE5CF] px-4 py-2.5 text-sm font-bold text-[#16653E]">
+                  📎 저장 위치: {targetDescription}
+                </div>
+              )
             )}
 
             {/* Hidden File Inputs */}
@@ -264,7 +370,6 @@ export function PhotoToPdfModal({
                   ))}
                 </div>
 
-                {/* PDF Filename & Optional Local Copy */}
                 <div className="rounded-2xl bg-white border border-[#E2D8CA] p-4 space-y-3">
                   <div>
                     <label className="block text-sm font-extrabold text-[#3E3831] mb-1">

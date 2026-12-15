@@ -514,6 +514,7 @@ export async function createOrUpdateCheckup(
   const row = {
     id: checkupId,
     cat_id: input.cat_id,
+    title: input.title || '',
     checkup_date: input.checkup_date,
     clinic_name: input.clinic_name,
     weight_kg: input.weight_kg,

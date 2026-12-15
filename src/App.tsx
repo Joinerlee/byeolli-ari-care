@@ -169,6 +169,7 @@ export default function App() {
           <EmergencyPassportModal
             cats={bundle.cats}
             initialCatId={activeCatId}
+            waterLogs={bundle.waterLogs}
             foodItems={bundle.foodItems}
             mealLogs={bundle.mealLogs}
             medications={bundle.medications}
@@ -634,6 +635,7 @@ export default function App() {
         <EmergencyPassportModal
           cats={bundle.cats}
           initialCatId={activeCat.id}
+          waterLogs={bundle.waterLogs}
           foodItems={bundle.foodItems}
           mealLogs={bundle.mealLogs}
           medications={bundle.medications}

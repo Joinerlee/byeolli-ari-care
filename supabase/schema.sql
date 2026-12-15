@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS public.daily_notes (
 CREATE TABLE IF NOT EXISTS public.checkups (
   id TEXT PRIMARY KEY,
   cat_id TEXT NOT NULL REFERENCES public.cats(id) ON DELETE CASCADE,
+  title TEXT DEFAULT '',
   checkup_date TEXT NOT NULL,
   clinic_name TEXT NOT NULL DEFAULT '',
   weight_kg NUMERIC(4,2),
@@ -174,6 +175,7 @@ CREATE TABLE IF NOT EXISTS public.checkups (
   is_sample BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE public.checkups ADD COLUMN IF NOT EXISTS title TEXT DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_checkups_cat_date ON public.checkups(cat_id, checkup_date DESC);
 
 -- 10. 건강검진 첨부 파일 (원본 PDF · 사진→PDF 변환본 · 결과지 사진)

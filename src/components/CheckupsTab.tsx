@@ -6,8 +6,10 @@ import {
   ChevronUp,
   Download,
   ExternalLink,
+  FileDown,
   FilePlus2,
   FileText,
+  FolderOpen,
   Pencil,
   Plus,
   Stethoscope,
@@ -23,8 +25,9 @@ import {
   LAB_MARKER_DEFS,
   STATUS_BADGE,
 } from '../lib/healthGuide';
+import { downloadSingleCheckupPdf } from '../lib/vetReportPdf';
 import { CheckupFormModal } from './CheckupFormModal';
-import { PhotoToPdfModal } from './PhotoToPdfModal';
+import { PhotoToPdfModal, type PhotoPdfSaveMeta } from './PhotoToPdfModal';
 
 interface CheckupsTabProps {
   cat: CatProfile;
@@ -50,7 +53,11 @@ export function CheckupsTab({
 }: CheckupsTabProps) {
   const catCheckups = checkups
     .filter((c) => c.cat_id === cat.id)
-    .sort((a, b) => b.checkup_date.localeCompare(a.checkup_date));
+    .sort(
+      (a, b) =>
+        b.checkup_date.localeCompare(a.checkup_date) ||
+        b.created_at.localeCompare(a.created_at)
+    );
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const activeCheckup =
@@ -61,23 +68,34 @@ export function CheckupsTab({
   const [editingCheckup, setEditingCheckup] = useState<HealthCheckup | null>(null);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [quickPdfOpen, setQuickPdfOpen] = useState(false);
+  const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
+  const [exportSuccessMsg, setExportSuccessMsg] = useState('');
 
   const quickFileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleQuickPdfConfirm = async (pdfFile: File) => {
-    if (activeCheckup && !activeCheckup.is_sample) {
+  const handleQuickPdfConfirm = async (
+    pdfFile: File,
+    meta?: PhotoPdfSaveMeta
+  ) => {
+    if (
+      meta?.mode === 'append' &&
+      activeCheckup &&
+      !activeCheckup.is_sample
+    ) {
       await onAddFiles(activeCheckup.id, [pdfFile]);
       return;
     }
-    // 실제 검진이 아직 없으면 오늘 날짜로 새 검진 기록을 만들며 PDF 바로 저장
+
+    // 날짜·종류별 독립된 새 건강검진 기록으로 따로 저장!
     await onSaveCheckup(
       {
         cat_id: cat.id,
-        checkup_date: getTodayKST(),
-        clinic_name: cat.primary_vet_name || '동물병원',
+        title: meta?.checkupTitle || '건강검진 결과',
+        checkup_date: meta?.checkupDate || getTodayKST(),
+        clinic_name: meta?.clinicName || cat.primary_vet_name || '동물병원',
         weight_kg: cat.weight_kg,
         overall_status: 'good',
-        vet_summary: '종이 검진표를 사진으로 찍어 PDF로 저장한 기록이에요.',
+        vet_summary: '종이 검진표를 사진으로 찍어 PDF로 따로 보관한 기록이에요.',
         home_care_tip: '',
         next_checkup_date: '',
         categories: CHECKUP_CATEGORIES.map((m) => ({
@@ -89,6 +107,26 @@ export function CheckupsTab({
       },
       [pdfFile]
     );
+    setSelectedId(null); // 최신 추가된 검진으로 자연스럽게 포커스
+  };
+
+  const handleDownloadSingleCheckup = async (ck: HealthCheckup) => {
+    if (exportingPdfId) return;
+    setExportingPdfId(ck.id);
+    setExportSuccessMsg('');
+    try {
+      const res = await downloadSingleCheckupPdf(cat, ck);
+      setExportSuccessMsg(
+        `✅ '${res.fileName}' 저장 완료! (총 ${res.totalPages}쪽${
+          res.mergedAttachmentCount > 0
+            ? ` · 첨부파일 ${res.mergedAttachmentCount}건 자동 합본`
+            : ''
+        })`
+      );
+      setTimeout(() => setExportSuccessMsg(''), 4000);
+    } finally {
+      setExportingPdfId(null);
+    }
   };
 
   const handleQuickAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -103,7 +141,6 @@ export function CheckupsTab({
     }
   };
 
-  // Weight delta compared to previous checkup
   const activeIndex = activeCheckup
     ? catCheckups.findIndex((c) => c.id === activeCheckup.id)
     : -1;
@@ -123,11 +160,11 @@ export function CheckupsTab({
           </div>
           <div className="flex-1">
             <h2 className="text-xl font-extrabold text-[#1F1D1A]">
-              {cat.name} 건강검진 · 파일 보관함
+              {cat.name} 건강검진 · 날짜별 보관함
             </h2>
             <p className="mt-1 text-[15px] text-[#575047]">
-              어려운 영문 검사표 대신 쉬운 말과 신호등으로 정리해 두고,
-              다른 병원이나 응급실에서도 원본 PDF·사진을 바로 꺼내 보여줄 수 있어요.
+              검진할 때마다 날짜·병원별로 따로따로 안전하게 쌓아두고,
+              원하는 검진만 PDF로 따로 내려받거나 병원용 카드에 통째로 담아 제출할 수 있어요.
             </p>
           </div>
         </div>
@@ -150,43 +187,93 @@ export function CheckupsTab({
               }}
               className="min-h-[52px] rounded-2xl bg-[#1D6FA5] hover:bg-[#165A87] active:scale-[0.98] text-white font-extrabold text-base flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
             >
-              <Plus className="w-5 h-5 stroke-[2.8]" />새 건강검진 상세 등록
+              <Plus className="w-5 h-5 stroke-[2.8]" />새 건강검진 따로 등록
             </button>
             <button
               type="button"
               onClick={onOpenEmergency}
               className="min-h-[52px] rounded-2xl bg-[#FDECEC] hover:bg-[#FADADA] border border-[#F3BABA] text-[#B52828] font-extrabold text-base flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              🏥 병원 제출용 카드 열기
+              🏥 병원용 종합 PDF 받기
             </button>
           </div>
         </div>
+
+        {exportSuccessMsg && (
+          <div className="mt-3 rounded-2xl bg-[#E8F7EF] border border-[#9EDBB9] px-4 py-3 text-sm font-extrabold text-[#155938]">
+            {exportSuccessMsg}
+          </div>
+        )}
       </section>
 
-      {/* Checkup Switcher Pills (if multiple records exist) */}
-      {catCheckups.length > 1 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {catCheckups.map((ck) => {
-            const selected = activeCheckup?.id === ck.id;
-            const badge = STATUS_BADGE[ck.overall_status];
-            return (
-              <button
-                key={ck.id}
-                type="button"
-                onClick={() => setSelectedId(ck.id)}
-                className={`px-4 py-2.5 rounded-2xl border-2 text-sm font-extrabold whitespace-nowrap flex items-center gap-2 transition cursor-pointer ${
-                  selected
-                    ? 'bg-[#1F1D1A] text-white border-[#1F1D1A]'
-                    : 'bg-white text-[#4A433B] border-[#E4DACB] hover:bg-[#FAF7F2]'
-                }`}
-              >
-                <span className={`w-2.5 h-2.5 rounded-full ${badge.dot}`} />
-                {ck.checkup_date}
-                {ck.clinic_name ? ` · ${ck.clinic_name}` : ''}
-              </button>
-            );
-          })}
-        </div>
+      {/* Saved Separate Checkups List (날짜별 따로 저장된 검진 목록) */}
+      {catCheckups.length > 0 && (
+        <section className="warm-card rounded-3xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base sm:text-lg font-extrabold text-[#1F1D1A] flex items-center gap-2">
+              <FolderOpen className="w-5 h-5 text-[#E07A2F]" />
+              따로 저장된 건강검진 목록 ({catCheckups.length}건)
+            </h3>
+            <span className="text-xs font-bold text-[#7A7166]">
+              누르면 아래에 상세 해설이 열려요
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {catCheckups.map((ck) => {
+              const selected = activeCheckup?.id === ck.id;
+              const badge = STATUS_BADGE[ck.overall_status];
+              const fileCount = ck.files?.length || 0;
+              return (
+                <div
+                  key={ck.id}
+                  className={`rounded-2xl border-2 p-3 sm:p-3.5 flex items-center justify-between gap-2.5 transition ${
+                    selected
+                      ? 'bg-[#F4FAFE] border-[#1D6FA5] shadow-xs'
+                      : 'bg-[#FAF7F2] border-[#EAE1D5] hover:border-[#D4C5AE]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(ck.id)}
+                    className="flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${badge.dot}`} />
+                      <span className="font-extrabold text-[15px] sm:text-base text-[#1F1D1A]">
+                        {ck.title || '건강검진'}
+                      </span>
+                      <span
+                        className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full border ${badge.bg} ${badge.text} ${badge.border}`}
+                      >
+                        {badge.short}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs sm:text-sm font-semibold text-[#6B6257]">
+                      {formatKoreanDate(ck.checkup_date)} · {ck.clinic_name || '동물병원'}
+                      {fileCount > 0 && (
+                        <span className="ml-1.5 text-[#1D6FA5] font-bold">
+                          · 파일 {fileCount}건
+                        </span>
+                      )}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportingPdfId === ck.id}
+                    onClick={() => handleDownloadSingleCheckup(ck)}
+                    title="이 검진 내용만 PDF로 따로 저장"
+                    className="px-3 py-2 rounded-xl bg-white hover:bg-[#E8F4FC] border border-[#CFE2F3] text-[#145580] font-extrabold text-xs sm:text-sm flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <FileDown className="w-4 h-4" />
+                    {exportingPdfId === ck.id ? '생성중...' : 'PDF'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Active Checkup Friendly Breakdown */}
@@ -197,9 +284,9 @@ export function CheckupsTab({
             아직 {cat.name}의 건강검진 기록이 없어요
           </p>
           <p className="mt-1.5 text-[15px] text-[#6B6257]">
-            병원에서 받은 건강검진 PDF나 결과지 사진을 올려두시면,
+            병원에서 받은 종이 결과지를 사진 찍어 PDF로 저장하거나,
             <br />
-            언제 어느 병원에 가셔도 휴대폰에서 바로 꺼내 보여줄 수 있어요!
+            PDF 파일을 올려두면 날짜별로 따로따로 보관됩니다!
           </p>
         </section>
       ) : (
@@ -240,9 +327,10 @@ export function CheckupsTab({
                   </span>
                 </div>
                 <h3 className="mt-2 text-2xl font-extrabold text-[#1F1D1A]">
-                  {formatKoreanDate(activeCheckup.checkup_date)} 검진
+                  {activeCheckup.title || `${formatKoreanDate(activeCheckup.checkup_date)} 검진`}
                 </h3>
                 <p className="text-[15px] text-[#575047] font-semibold">
+                  {formatKoreanDate(activeCheckup.checkup_date)} ·{' '}
                   {activeCheckup.clinic_name || '병원명 미입력'}
                   {activeCheckup.weight_kg && (
                     <span className="ml-2 text-[#1F1D1A]">
@@ -261,7 +349,18 @@ export function CheckupsTab({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={exportingPdfId === activeCheckup.id}
+                  onClick={() => handleDownloadSingleCheckup(activeCheckup)}
+                  className="px-3.5 py-2 rounded-xl bg-[#E8F4FC] hover:bg-[#D5EBF9] border border-[#B6DCF5] text-sm font-extrabold text-[#145580] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4" />
+                  {exportingPdfId === activeCheckup.id
+                    ? 'PDF 만드는 중...'
+                    : '이 검진 PDF 저장'}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -319,7 +418,7 @@ export function CheckupsTab({
 
             {/* Original Checkup Files Vault */}
             <div className="pt-3 border-t border-[#EFE7DC]">
-              <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
                 <h4 className="text-base font-extrabold text-[#1F1D1A] flex items-center gap-1.5">
                   <FileText className="w-5 h-5 text-[#1D6FA5]" />
                   검진 원본 파일 (병원 제출용)
@@ -356,7 +455,7 @@ export function CheckupsTab({
               {!activeCheckup.files || activeCheckup.files.length === 0 ? (
                 <div className="rounded-2xl bg-[#FAF7F2] border border-dashed border-[#D8CEBF] p-4 text-center text-sm text-[#6E6459]">
                   첨부된 PDF나 결과지 사진이 아직 없어요. 위의{' '}
-                  <strong>+ 파일 추가</strong> 버튼으로 바로 올려두세요!
+                  <strong>찍어서 PDF</strong> 또는 <strong>+ 파일 추가</strong>로 올려두세요!
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -428,7 +527,7 @@ export function CheckupsTab({
             </div>
           </section>
 
-          {/* 6 Easy Body-Area Traffic Light Cards (NOT lab-like!) */}
+          {/* 6 Easy Body-Area Traffic Light Cards */}
           <section className="warm-card rounded-3xl p-5 sm:p-6">
             <h4 className="text-lg font-extrabold text-[#1F1D1A]">
               항목별 쉬운 건강 해설
@@ -445,7 +544,6 @@ export function CheckupsTab({
                 const badge = STATUS_BADGE[entry.status];
                 const isExpanded = expandedCatKey === meta.key;
 
-                // Related lab markers entered for this category
                 const relatedLabs = activeCheckup.lab_values
                   .filter((lv) => {
                     const def = LAB_MARKER_DEFS.find((d) => d.code === lv.code);
@@ -562,15 +660,13 @@ export function CheckupsTab({
       {quickPdfOpen && (
         <PhotoToPdfModal
           catName={cat.name}
-          defaultTitle={`${cat.name}_건강검진_${
+          defaultTitle={`${cat.name}_건강검진_${getTodayKST()}`}
+          defaultClinicName={cat.primary_vet_name || ''}
+          allowSeparateCheckupChoice={true}
+          existingCheckupLabel={
             activeCheckup && !activeCheckup.is_sample
-              ? activeCheckup.checkup_date
-              : getTodayKST()
-          }`}
-          targetDescription={
-            activeCheckup && !activeCheckup.is_sample
-              ? `${formatKoreanDate(activeCheckup.checkup_date)} 검진 (${activeCheckup.clinic_name}) 파일 보관함에 바로 추가됩니다`
-              : `${cat.name}의 오늘 날짜 새 건강검진 기록으로 PDF가 바로 저장됩니다`
+              ? `${activeCheckup.title || '건강검진'} (${formatKoreanDate(activeCheckup.checkup_date)})`
+              : undefined
           }
           onConfirmPdf={handleQuickPdfConfirm}
           onClose={() => setQuickPdfOpen(false)}

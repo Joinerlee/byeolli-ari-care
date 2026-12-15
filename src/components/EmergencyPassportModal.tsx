@@ -4,7 +4,9 @@ import {
   Calendar,
   Check,
   Copy,
+  Download,
   ExternalLink,
+  FileDown,
   FileText,
   HeartPulse,
   Phone,
@@ -21,19 +23,26 @@ import type {
   MealLog,
   Medication,
   MedicationLog,
+  WaterLog,
 } from '../types';
 import {
   calculateCatAge,
+  CHECKUP_CATEGORIES,
   formatKoreanDate,
   formatKoreanTime,
   getTodayKST,
   STATUS_BADGE,
 } from '../lib/healthGuide';
+import {
+  downloadSingleCheckupPdf,
+  downloadVetPassportPdf,
+} from '../lib/vetReportPdf';
 import { formatPillDescription, PillVisualBadge } from './PillVisualBadge';
 
 interface EmergencyPassportModalProps {
   cats: CatProfile[];
   initialCatId: CatId;
+  waterLogs: WaterLog[];
   foodItems: FoodItem[];
   mealLogs: MealLog[];
   medications: Medication[];
@@ -45,6 +54,7 @@ interface EmergencyPassportModalProps {
 export function EmergencyPassportModal({
   cats,
   initialCatId,
+  waterLogs,
   foodItems,
   mealLogs,
   medications,
@@ -54,10 +64,42 @@ export function EmergencyPassportModal({
 }: EmergencyPassportModalProps) {
   const [selectedId, setSelectedId] = useState<CatId | 'all'>(initialCatId);
   const [copied, setCopied] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState('');
 
   const today = getTodayKST();
   const visibleCats =
     selectedId === 'all' ? cats : cats.filter((c) => c.id === selectedId);
+
+  const handleDownloadFullVetPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    setPdfNotice('');
+    try {
+      const res = await downloadVetPassportPdf({
+        cats: visibleCats,
+        waterLogs,
+        foodItems,
+        mealLogs,
+        medications,
+        medicationLogs,
+        checkups,
+      });
+      setPdfNotice(
+        `✅ '${res.fileName}' 다운 완료! (총 ${res.totalPages}쪽${
+          res.mergedAttachmentCount > 0
+            ? ` · 최근 검진 첨부파일 ${res.mergedAttachmentCount}건 자동 합본`
+            : ''
+        })`
+      );
+    } catch (err) {
+      setPdfNotice(
+        `⚠️ PDF 생성 중 문제가 생겼어요: ${err instanceof Error ? err.message : ''}`
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const handleCopyUrl = async () => {
     try {
@@ -102,62 +144,98 @@ export function EmergencyPassportModal({
             </button>
           </div>
 
-          {/* Controls */}
-          <div className="px-4 sm:px-6 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2.5 no-print">
-            <div className="flex items-center gap-2">
-              {cats.map((c) => (
+          {/* Controls & Huge One-Tap Vet PDF Download Button */}
+          <div className="px-4 sm:px-6 pt-4 pb-2 space-y-3 no-print">
+            {/* Primary Big One-Tap PDF Download Button for Parents */}
+            <div className="rounded-2xl bg-white border-2 border-[#C93636]/25 p-3.5 sm:p-4 space-y-2 shadow-xs">
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={handleDownloadFullVetPdf}
+                className="w-full min-h-[58px] rounded-2xl bg-[#1D6FA5] hover:bg-[#155987] active:scale-[0.98] disabled:opacity-60 text-white font-extrabold text-base sm:text-lg flex items-center justify-center gap-2 shadow-sm transition cursor-pointer px-4"
+              >
+                <Download className="w-5 h-5 shrink-0" />
+                {downloadingPdf
+                  ? '병원 제출용 PDF 만드는 중... (잠시만요)'
+                  : `병원 제출용 PDF 바로 다운 (${
+                      selectedId === 'all'
+                        ? '별리·아리 전체'
+                        : visibleCats[0]?.name || ''
+                    } + 최근 검진)`}
+              </button>
+              <p className="text-xs sm:text-sm text-[#575047] text-center font-medium">
+                생일 · 알레르기 · 복용약(알약 모양) · 최근 건강검진 상세 · 첨부 검진 PDF까지{' '}
+                <strong className="text-[#144668]">A4 PDF 양식 1개</strong>로 바로 내려받아요!
+              </p>
+              {pdfNotice && (
+                <div
+                  className={`rounded-xl px-3.5 py-2.5 text-sm font-extrabold text-center ${
+                    pdfNotice.startsWith('✅')
+                      ? 'bg-[#E8F7EF] text-[#155938] border border-[#9EDBB9]'
+                      : 'bg-[#FDECEC] text-[#B52828] border border-[#F3BABA]'
+                  }`}
+                >
+                  {pdfNotice}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2">
+                {cats.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedId(c.id)}
+                    className={`px-4 py-2 rounded-xl font-bold text-[15px] border transition cursor-pointer ${
+                      selectedId === c.id
+                        ? 'bg-[#1F1D1A] text-white border-[#1F1D1A]'
+                        : 'bg-white text-[#4A433B] border-[#DDD3C5] hover:bg-[#F3ECE2]'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
                 <button
-                  key={c.id}
                   type="button"
-                  onClick={() => setSelectedId(c.id)}
+                  onClick={() => setSelectedId('all')}
                   className={`px-4 py-2 rounded-xl font-bold text-[15px] border transition cursor-pointer ${
-                    selectedId === c.id
+                    selectedId === 'all'
                       ? 'bg-[#1F1D1A] text-white border-[#1F1D1A]'
                       : 'bg-white text-[#4A433B] border-[#DDD3C5] hover:bg-[#F3ECE2]'
                   }`}
                 >
-                  {c.name}
+                  둘 다 보기
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setSelectedId('all')}
-                className={`px-4 py-2 rounded-xl font-bold text-[15px] border transition cursor-pointer ${
-                  selectedId === 'all'
-                    ? 'bg-[#1F1D1A] text-white border-[#1F1D1A]'
-                    : 'bg-white text-[#4A433B] border-[#DDD3C5] hover:bg-[#F3ECE2]'
-                }`}
-              >
-                둘 다 보기
-              </button>
-            </div>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyUrl}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD3C5] hover:bg-[#F3ECE2] text-[#332E28] text-sm font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-4 h-4 text-[#1D7A4E]" />
-                    주소 복사됨
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    응급카드 링크 복사
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD3C5] hover:bg-[#F3ECE2] text-[#332E28] text-sm font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                인쇄 · PDF
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyUrl}
+                  className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD3C5] hover:bg-[#F3ECE2] text-[#332E28] text-sm font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-4 h-4 text-[#1D7A4E]" />
+                      주소 복사됨
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      링크 복사
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD3C5] hover:bg-[#F3ECE2] text-[#332E28] text-sm font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  인쇄
+                </button>
+              </div>
             </div>
           </div>
 
@@ -415,11 +493,12 @@ export function EmergencyPassportModal({
                     </h4>
 
                     {latestCheckup ? (
-                      <div className="rounded-2xl bg-[#F8FAFC] border border-[#DCE5F0] p-4 space-y-2">
+                      <div className="rounded-2xl bg-[#F8FAFC] border border-[#DCE5F0] p-4 space-y-2.5">
                         <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="font-bold text-[15px] text-[#1F1D1A]">
-                            {formatKoreanDate(latestCheckup.checkup_date)} ·{' '}
-                            {latestCheckup.clinic_name || '병원명 미입력'}
+                          <div className="font-extrabold text-[15px] text-[#1F1D1A]">
+                            {latestCheckup.title || '최근 건강검진'} ·{' '}
+                            {formatKoreanDate(latestCheckup.checkup_date)} (
+                            {latestCheckup.clinic_name || '병원명 미입력'})
                           </div>
                           <span
                             className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
@@ -436,6 +515,23 @@ export function EmergencyPassportModal({
                             {latestCheckup.vet_summary}
                           </p>
                         )}
+                        {/* 6-area quick traffic lights inside passport */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {CHECKUP_CATEGORIES.map((meta) => {
+                            const found = latestCheckup.categories.find(
+                              (c) => c.key === meta.key
+                            );
+                            const st = STATUS_BADGE[found?.status || 'good'];
+                            return (
+                              <span
+                                key={meta.key}
+                                className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${st.bg} ${st.text} ${st.border}`}
+                              >
+                                {meta.title}: {st.short}
+                              </span>
+                            );
+                          })}
+                        </div>
                         {latestCheckup.lab_values.length > 0 && (
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {latestCheckup.lab_values.map((lv) => (
@@ -453,6 +549,38 @@ export function EmergencyPassportModal({
                       <p className="text-sm text-[#7A7166] bg-[#FAF7F2] rounded-xl p-3">
                         등록된 건강검진 기록이 아직 없어요.
                       </p>
+                    )}
+
+                    {/* Past saved checkups quick PDF buttons (when 2+ checkups exist) */}
+                    {catCheckups.length > 1 && (
+                      <div className="mt-3 space-y-1.5 no-print">
+                        <p className="text-xs font-bold text-[#575047]">
+                          📚 따로 저장된 과거 검진 이력 ({catCheckups.length}건)
+                        </p>
+                        {catCheckups.slice(1).map((past) => (
+                          <div
+                            key={past.id}
+                            className="flex items-center justify-between gap-2 bg-[#FAF7F2] rounded-xl px-3 py-2 border border-[#EAE1D5]"
+                          >
+                            <div className="min-w-0 text-sm">
+                              <span className="font-bold text-[#1F1D1A]">
+                                {past.title || '건강검진'}
+                              </span>
+                              <span className="text-xs text-[#6B6257] ml-1.5">
+                                {formatKoreanDate(past.checkup_date)} · {past.clinic_name}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => downloadSingleCheckupPdf(cat, past)}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-[#D4DFEC] text-[#145580] text-xs font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+                            >
+                              <FileDown className="w-3.5 h-3.5" />
+                              PDF
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
 
                     {/* Direct Checkup File Links */}

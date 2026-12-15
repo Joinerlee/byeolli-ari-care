@@ -43,6 +43,9 @@ export function CheckupFormModal({
 }: CheckupFormModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [checkupTitle, setCheckupTitle] = useState(
+    editing?.is_sample ? '' : editing?.title || ''
+  );
   const [checkupDate, setCheckupDate] = useState(
     editing?.checkup_date || getTodayKST()
   );
@@ -131,6 +134,7 @@ export function CheckupFormModal({
         {
           id: editing && !editing.is_sample ? editing.id : undefined,
           cat_id: cat.id,
+          title: checkupTitle.trim() || '정기 건강검진',
           checkup_date: checkupDate,
           clinic_name: clinicName.trim() || '동물병원',
           weight_kg: parsedWeight && !Number.isNaN(parsedWeight) ? parsedWeight : null,
@@ -249,8 +253,35 @@ export function CheckupFormModal({
             {/* Step 2: Basic Checkup Info */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#E6DDD0] space-y-4">
               <h3 className="text-base font-extrabold text-[#1F1D1A]">
-                2. 검진 날짜 · 병원 · 전체 결과
+                2. 검진 종류 · 날짜 · 병원 · 전체 결과
               </h3>
+
+              <div>
+                <label className="block text-sm font-bold text-[#4A433B] mb-1">
+                  검진 제목 / 종류 (나중에 날짜별로 구분하기 쉬워요)
+                </label>
+                <input
+                  type="text"
+                  placeholder="예: 2026 상반기 종합검진, 혈액검사, 신장 추적검진"
+                  value={checkupTitle}
+                  onChange={(e) => setCheckupTitle(e.target.value)}
+                  className="w-full px-3.5 py-3 rounded-xl bg-[#FAF7F2] border border-[#DDD3C5] text-base font-bold"
+                />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {['정기 종합검진', '혈액검사', '신장 추적검진', '치과·구강검진', '초음파·엑스레이'].map(
+                    (preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setCheckupTitle(preset)}
+                        className="px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#EFE6DA] border border-[#E2D8CA] text-xs font-bold text-[#575047] cursor-pointer"
+                      >
+                        {preset}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

@@ -158,6 +158,7 @@ export interface CheckupFile {
 export interface HealthCheckup {
   id: string;
   cat_id: CatId;
+  title?: string; // 검진 제목 (예: 정기 종합검진, 혈액검사, 신장 추적검진)
   checkup_date: string; // YYYY-MM-DD
   clinic_name: string;
   weight_kg: number | null;
